@@ -2,7 +2,6 @@ package ar.edu.itba.harmos.app.config.demo
 
 import ar.edu.itba.harmos.models.PatientStatus
 import org.assertj.core.api.Assertions.assertThat
-import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.Test
 import java.time.DayOfWeek
 
@@ -175,7 +174,6 @@ class DemoDataTest {
     }
 
     @Test
-    @Disabled("Task 4: los archivos de demo todavía no existen")
     fun `every resource path exists on the classpath`() {
         val paths = DemoData.announcements.flatMap { it.imageResources + it.fileResources } + DemoData.reports.map { it.fileResource }
         assertThat(paths).isNotEmpty()
