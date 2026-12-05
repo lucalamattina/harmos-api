@@ -68,6 +68,19 @@ class AdminOnlyEndpointsSecurityTest {
             Arguments.of(HttpMethod.DELETE, "/specialties/1", null),
             Arguments.of(HttpMethod.POST, "/users/1/specialties/1", null),
             Arguments.of(HttpMethod.POST, "/users/create-reset-token?email=a@b.com", null),
+            Arguments.of(HttpMethod.POST, "/announcements/1/files", null),
+            Arguments.of(HttpMethod.DELETE, "/announcements/1/files?fileUrl=x&type=image", null),
+            Arguments.of(HttpMethod.POST, "/notifications", """{"message":"x"}"""),
+            // Spring MVC also routes paths with a trailing slash; the rules must cover them too.
+            Arguments.of(HttpMethod.POST, "/announcements/", """{"title":"Titulo valido","content":"Contenido valido de prueba","specialties":[]}"""),
+            Arguments.of(HttpMethod.PUT, "/specialties/1/", """{"name":"X"}"""),
+            Arguments.of(HttpMethod.DELETE, "/specialties/1/", null),
+            Arguments.of(HttpMethod.POST, "/users/1/specialties/1/", null),
+            Arguments.of(HttpMethod.POST, "/users/create-reset-token/?email=a@b.com", null),
+            Arguments.of(HttpMethod.POST, "/users/", """{"email":"n@n.com"}"""),
+            Arguments.of(HttpMethod.POST, "/patients/", """{"firstName":"A"}"""),
+            Arguments.of(HttpMethod.POST, "/schedules/", """{"dayOfWeek":"MONDAY"}"""),
+            Arguments.of(HttpMethod.POST, "/specialties/", """{"name":"X"}"""),
         )
 
         @JvmStatic
