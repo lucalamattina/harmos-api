@@ -60,6 +60,9 @@ class SecurityConfiguration(
         return authenticationConfiguration.authenticationManager
     }
 
+    /** El patrón y su variante con barra final, que Spring MVC enruta al mismo controlador. */
+    private fun withTrailingSlash(pattern: String): Array<String> = arrayOf(pattern, "$pattern/")
+
     @Bean
     fun filterChain(http: HttpSecurity, authenticationManager: AuthenticationManager): SecurityFilterChain {
         val authManager = authenticationManager
@@ -83,20 +86,32 @@ class SecurityConfiguration(
             // Cualquier usuario autenticado puede llamar a /reports/all; el controlador limita
             // a los doctores a los reportes de sus pacientes asignados
             .antMatchers(HttpMethod.GET, "/reports/all").authenticated()
+            // Reglas de administrador: Spring MVC también enruta la variante con barra final
+            // (/announcements/), así que cada regla la incluye (withTrailingSlash).
             // Solo los POST y DELETE requieren rol de administrador
-            .antMatchers(HttpMethod.POST, "/users").hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
+            .antMatchers(HttpMethod.POST, *withTrailingSlash("/users")).hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
             .antMatchers(HttpMethod.DELETE, "/users/**").hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
             .antMatchers(HttpMethod.PUT, "/users/**").hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
-            .antMatchers(HttpMethod.POST, "/specialties").hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
-            .antMatchers(HttpMethod.POST, "/schedules").hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
+            .antMatchers(HttpMethod.POST, *withTrailingSlash("/specialties")).hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
+            .antMatchers(HttpMethod.POST, *withTrailingSlash("/schedules")).hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
             .antMatchers(HttpMethod.DELETE, "/schedules/**").hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
             // Solo los administradores pueden crear, editar y eliminar pacientes
-            .antMatchers(HttpMethod.POST, "/patients").hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
-            .antMatchers(HttpMethod.PUT, "/patients/*").hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
+            .antMatchers(HttpMethod.POST, *withTrailingSlash("/patients")).hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
+            .antMatchers(HttpMethod.PUT, *withTrailingSlash("/patients/*")).hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
             // Cubre la eliminación de pacientes y la desasignación de doctores (/patients/*/doctors/*)
             .antMatchers(HttpMethod.DELETE, "/patients/**").hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
             // Restringir la asignación de doctores a pacientes solo a administradores
-            .antMatchers(HttpMethod.POST, "/patients/*/doctors/*").hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
+            .antMatchers(HttpMethod.POST, *withTrailingSlash("/patients/*/doctors/*")).hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
+            // Endpoints marcados como Admin en el informe (sección 4.6.6). Editar y borrar anuncios
+            // propios sigue abierto: lo decide el controlador (autor o administrador).
+            .antMatchers(HttpMethod.POST, *withTrailingSlash("/announcements")).hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
+            .antMatchers(HttpMethod.PUT, *withTrailingSlash("/specialties/*")).hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
+            .antMatchers(HttpMethod.DELETE, *withTrailingSlash("/specialties/*")).hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
+            .antMatchers(HttpMethod.POST, *withTrailingSlash("/users/*/specialties/*")).hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
+            .antMatchers(HttpMethod.POST, *withTrailingSlash("/users/create-reset-token")).hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
+            .antMatchers(HttpMethod.POST, *withTrailingSlash("/announcements/*/files")).hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
+            .antMatchers(HttpMethod.DELETE, *withTrailingSlash("/announcements/*/files")).hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
+            .antMatchers(HttpMethod.POST, *withTrailingSlash("/notifications")).hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
             .anyRequest().authenticated()
             .and()
             .addFilter(AuthenticationFilter(authManager, appUserService))
