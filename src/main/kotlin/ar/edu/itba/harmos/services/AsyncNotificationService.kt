@@ -44,7 +44,7 @@ class AsyncNotificationService(
                     .filter { it.id != createdBy.id }
                     .map { user ->
                         Notification(
-                            message = "New announcement: ${announcement.title}",
+                            message = "Nuevo anuncio: ${announcement.title}",
                             user = user,
                             announcementId = announcement.id
                         )
@@ -99,7 +99,7 @@ class AsyncNotificationService(
         try {
             if (recipients.isEmpty()) return
 
-            val reportLink = "$frontendUrl/reports/${report.id}"
+            val reportLink = "$frontendUrl/reports"
             val template = EmailTemplate.reportCreated(
                 reportTitle = report.title,
                 patientName = "${report.patient.firstName} ${report.patient.lastName}",
@@ -117,7 +117,7 @@ class AsyncNotificationService(
     fun sendReportModifiedEmailAsync(report: Report, editor: AppUser) {
         logger.debug("Starting async email sending for modified report ${report.id} on thread: ${Thread.currentThread().name}")
         try {
-            val reportLink = "$frontendUrl/reports/${report.id}"
+            val reportLink = "$frontendUrl/reports"
             val owner = report.doctor
 
             if (owner.id != editor.id) {
