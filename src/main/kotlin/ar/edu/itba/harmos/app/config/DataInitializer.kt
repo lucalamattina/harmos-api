@@ -1,20 +1,38 @@
 package ar.edu.itba.harmos.app.config
 
-import ar.edu.itba.harmos.models.*
-import ar.edu.itba.harmos.persistence.*
-import java.time.DayOfWeek
-import java.time.LocalDateTime
-import kotlin.random.Random
+import ar.edu.itba.harmos.app.config.demo.DemoAssetUploader
+import ar.edu.itba.harmos.app.config.demo.DemoData
+import ar.edu.itba.harmos.models.Announcement
+import ar.edu.itba.harmos.models.AppUser
+import ar.edu.itba.harmos.models.AppUserRole
+import ar.edu.itba.harmos.models.Notification
+import ar.edu.itba.harmos.models.Patient
+import ar.edu.itba.harmos.models.Report
+import ar.edu.itba.harmos.models.Role
+import ar.edu.itba.harmos.models.Schedule
+import ar.edu.itba.harmos.models.Specialty
+import ar.edu.itba.harmos.persistence.AnnouncementRepository
+import ar.edu.itba.harmos.persistence.AppUserRepository
+import ar.edu.itba.harmos.persistence.NotificationRepository
+import ar.edu.itba.harmos.persistence.PasswordResetTokenRepository
+import ar.edu.itba.harmos.persistence.PatientRepository
+import ar.edu.itba.harmos.persistence.ReportRepository
+import ar.edu.itba.harmos.persistence.RoleRepository
+import ar.edu.itba.harmos.persistence.ScheduleRepository
+import ar.edu.itba.harmos.persistence.SpecialtyRepository
+import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.CommandLineRunner
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
-import org.springframework.context.annotation.Bean
-import org.springframework.context.annotation.Configuration
 import org.springframework.security.crypto.password.PasswordEncoder
+import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
+import java.time.LocalDateTime
 
-@Configuration
-@ConditionalOnProperty(name = ["app.database.repopulate"], havingValue = "true", matchIfMissing = false)
+/**
+ * Carga los datos de la demo (DemoData) al arrancar, solo si app.database.repopulate=true
+ * (variable de entorno REPOPULATE). Borra todos los datos existentes antes de cargar.
+ */
+@Component
 class DataInitializer(
         private val appUserRepository: AppUserRepository,
         private val roleRepository: RoleRepository,
@@ -26,21 +44,103 @@ class DataInitializer(
         private val passwordResetTokenRepository: PasswordResetTokenRepository,
         private val reportRepository: ReportRepository,
         private val passwordEncoder: PasswordEncoder,
+        private val assetUploader: DemoAssetUploader,
         @Value("\${app.database.repopulate:false}") private val repopulateDatabase: Boolean
 ) : CommandLineRunner {
 
-    @Transactional
+    private val logger = LoggerFactory.getLogger(DataInitializer::class.java)
+
     override fun run(vararg args: String?) {
-        if (repopulateDatabase) {
-            clearDatabase()
-            initializeRoles()
-            initializeSpecialties()
-            initializeUsers()
-            initializePatients()
-            initializeSchedules()
-            initializeAnnouncements()
-            initializeNotifications()
+        if (repopulateDatabase) seed()
+    }
+
+    @Transactional
+    fun seed() {
+        clearDatabase()
+        val now = LocalDateTime.now()
+
+        val doctorRole = roleRepository.save(Role(role = AppUserRole.DOCTOR.roleName))
+        val adminRole = roleRepository.save(Role(role = AppUserRole.ADMINISTRATOR.roleName))
+
+        val specialties = DemoData.specialties.associateWith { specialtyRepository.save(Specialty(name = it)) }
+
+        val users = DemoData.users.associate { u ->
+            u.key to appUserRepository.save(
+                AppUser(
+                    email = u.email,
+                    password = passwordEncoder.encode(u.password),
+                    firstName = u.firstName,
+                    lastName = u.lastName,
+                    phone = u.phone,
+                    specialty = u.specialty?.let { specialties.getValue(it) },
+                    roles = mutableSetOf(if (u.admin) adminRole else doctorRole)
+                )
+            )
         }
+
+        val patients = DemoData.patients.associate { p ->
+            p.key to patientRepository.save(
+                Patient(p.firstName, p.lastName, p.phone, p.status, p.doctorKeys.map { users.getValue(it) }.toMutableList(), emptyList())
+            )
+        }
+
+        scheduleRepository.saveAll(DemoData.schedules.map { s ->
+            Schedule(s.day, s.hourFrom, s.minuteFrom, s.hourTo, s.minuteTo, users.getValue(s.doctorKey), patients.getValue(s.patientKey))
+        })
+
+        val announcements = DemoData.announcements.associate { a ->
+            a.key to announcementRepository.save(
+                Announcement(
+                    title = a.title,
+                    content = a.content,
+                    date = now.minusDays(a.daysAgo),
+                    specialties = a.specialties.map { specialties.getValue(it) }.toMutableSet(),
+                    createdBy = users.getValue(a.authorKey),
+                    images = a.imageResources.mapNotNull { assetUploader.uploadImage(it, "announcements") }.toMutableList(),
+                    files = a.fileResources.mapNotNull { assetUploader.uploadDocument(it, "announcements") }.toMutableList()
+                )
+            )
+        }
+
+        val reports = DemoData.reports.mapNotNull { r ->
+            val isImage = r.fileResource.substringAfterLast('.').lowercase() in setOf("jpg", "jpeg", "png")
+            val url = if (isImage) assetUploader.uploadImage(r.fileResource, "reports")
+                      else assetUploader.uploadDocument(r.fileResource, "reports")
+            if (url == null) {
+                logger.error("Skipping demo report ${r.key}: its file could not be uploaded")
+                null
+            } else {
+                r.key to reportRepository.save(
+                    Report(
+                        title = r.title,
+                        patient = patients.getValue(r.patientKey),
+                        doctor = users.getValue(r.authorKey),
+                        specialty = specialties.getValue(r.specialty),
+                        fileUrl = url,
+                        date = now.minusDays(r.daysAgo)
+                    )
+                )
+            }
+        }.toMap()
+
+        notificationRepository.saveAll(DemoData.notifications
+            .filter { n -> n.reportKey == null || n.reportKey in reports }
+            .map { n ->
+                Notification(
+                    message = n.message,
+                    read = n.read,
+                    date = now.minusDays(n.daysAgo),
+                    user = users.getValue(n.userKey),
+                    announcementId = n.announcementKey?.let { announcements.getValue(it).id },
+                    reportId = n.reportKey?.let { reports.getValue(it).id }
+                )
+            })
+
+        logger.warn(
+            "Demo data loaded: ${specialties.size} specialties, ${users.size} users, ${patients.size} patients, " +
+                "${DemoData.schedules.size} schedules, ${announcements.size} announcements, ${reports.size} reports, " +
+                "${notificationRepository.count()} notifications"
+        )
     }
 
     private fun clearDatabase() {
@@ -53,281 +153,8 @@ class DataInitializer(
         appUserRepository.deleteAll()
         specialtyRepository.deleteAll()
         roleRepository.deleteAll()
-    }
-
-    private fun initializeRoles() {
-        val roles =
-                listOf(
-                        Role(role = AppUserRole.DOCTOR.roleName),
-                        Role(role = AppUserRole.ADMINISTRATOR.roleName)
-                )
-        roleRepository.saveAll(roles)
-    }
-
-    private val firstNames =
-            listOf(
-                    "Sofia",
-                    "Mateo",
-                    "Valentina",
-                    "Santiago",
-                    "Isabella",
-                    "Benjamin",
-                    "Camila",
-                    "Thiago",
-                    "Emma",
-                    "Lucas",
-                    "Martina",
-                    "Joaquin",
-                    "Mia",
-                    "Bautista",
-                    "Olivia",
-                    "Agustin",
-                    "Catalina",
-                    "Facundo",
-                    "Elena",
-                    "Tomas",
-                    "Abril",
-                    "Ignacio",
-                    "Julieta",
-                    "Nicolas",
-                    "Renata",
-                    "Lautaro",
-                    "Zoe",
-                    "Francisco",
-                    "Alma",
-                    "Juan"
-            )
-
-    private val lastNames =
-            listOf(
-                    "Gonzalez",
-                    "Rodriguez",
-                    "Gomez",
-                    "Fernandez",
-                    "Lopez",
-                    "Diaz",
-                    "Martinez",
-                    "Perez",
-                    "Garcia",
-                    "Sanchez",
-                    "Romero",
-                    "Sosa",
-                    "Torres",
-                    "Alvarez",
-                    "Ruiz",
-                    "Ramirez",
-                    "Flores",
-                    "Benitez",
-                    "Acosta",
-                    "Medina",
-                    "Herrera",
-                    "Suarez",
-                    "Aguirre",
-                    "Gimenez",
-                    "Molina",
-                    "Castro",
-                    "Ortiz",
-                    "Silva",
-                    "Nuñez",
-                    "Luna"
-            )
-
-    private fun getRandomFirstName(): String {
-        return firstNames.random()
-    }
-
-    private fun getRandomLastName(): String {
-        return lastNames.random()
-    }
-
-    private fun initializeSpecialties() {
-        val specialties =
-                listOf(
-                        Specialty(name = "TO"),
-                        Specialty(name = "FONO"),
-                        Specialty(name = "KINE"),
-                        Specialty(name = "PSICO"),
-                        Specialty(name = "FISIO")
-                )
-        specialtyRepository.saveAll(specialties)
-    }
-
-    private fun initializeUsers() {
-        val doctorRole = roleRepository.findByRole(AppUserRole.DOCTOR.roleName)!!
-        val adminRole = roleRepository.findByRole(AppUserRole.ADMINISTRATOR.roleName)!!
-        val allSpecialties = specialtyRepository.findAll().toMutableSet()
-
-        val doctors =
-                (1..30).map { i ->
-                    AppUser(
-                            email =
-                                    "doctor$i@harmos.example.com",
-                            password = passwordEncoder.encode("password"),
-                            firstName = getRandomFirstName(),
-                            lastName = getRandomLastName(),
-                            phone = "1234567890",
-                            specialty = allSpecialties.elementAt(Random.nextInt(allSpecialties.size)),
-                            roles = mutableSetOf(doctorRole)
-                    )
-                }
-
-        val users =
-                setOf(
-                        AppUser(
-                                email = "admin1@harmos.example.com",
-                                password = passwordEncoder.encode("password"),
-                                firstName = "Admin",
-                                lastName = "One",
-                                phone = "3453453456",
-                                roles = mutableSetOf(doctorRole, adminRole)
-                        ),
-                        AppUser(
-                                email = "admin2@harmos.example.com",
-                                password = passwordEncoder.encode("password"),
-                                firstName = "Admin",
-                                lastName = "Two",
-                                phone = "3453453456",
-                                roles = mutableSetOf(doctorRole, adminRole)
-                        )
-                )
-
-        val admin =
-                AppUser(
-                        email = "superuser@harmos.example.com",
-                        password = passwordEncoder.encode("password"),
-                        firstName = "SUPER",
-                        lastName = "USER",
-                        phone = "3453453456",
-                        roles = mutableSetOf(adminRole)
-                )
-
-        appUserRepository.saveAll(doctors + users + admin)
-    }
-
-    private fun initializePatients() {
-        val patients =
-                (1..50).map { _ ->
-                    Patient(
-                            firstName = getRandomFirstName(),
-                            lastName = getRandomLastName(),
-                            phone = "1234567890",
-                            status = PatientStatus.ACTIVE,
-                            doctors = mutableListOf(),
-                            reports = emptyList()
-                    )
-                }
-        patientRepository.saveAll(patients)
-
-        val allDoctors = appUserRepository.findAll()
-        val allPatients = patientRepository.findAll()
-
-        allPatients.forEach { patient ->
-            val randomDoctors = allDoctors.shuffled().take((1..3).random())
-            patient.doctors.addAll(randomDoctors)
-        }
-        patientRepository.saveAll(allPatients)
-    }
-
-    private fun initializeSchedules() {
-        val doctors = appUserRepository.findAll().toList()
-        val patients = patientRepository.findAll().toList()
-        val daysOfWeek = DayOfWeek.values()
-
-        if (doctors.isEmpty() || patients.isEmpty()) {
-            return
-        }
-
-        val numberOfSchedules = 20
-
-        val schedules = (0 until numberOfSchedules).map {
-            val randomDoctor = doctors.random()
-            val randomPatient = patients.random()
-            val randomDay = daysOfWeek.random()
-            val hourFrom = Random.nextInt(9, 17)
-            val minuteFrom = listOf(0, 15, 30, 45).random()
-            val hourTo = hourFrom + 1
-            val minuteTo = minuteFrom
-
-            Schedule(
-                    dayOfWeek = randomDay,
-                    hourFrom = hourFrom,
-                    minuteFrom = minuteFrom,
-                    hourTo = hourTo,
-                    minuteTo = minuteTo,
-                    doctor = randomDoctor,
-                    patient = randomPatient
-            )
-        }
-
-        scheduleRepository.saveAll(schedules)
-    }
-
-    private fun initializeAnnouncements() {
-        val doctors = appUserRepository.findAll().toList()
-        val specialties = specialtyRepository.findAll().toList()
-
-        val announcements =
-                (1..25).map { i ->
-                    val doctor = doctors[Random.nextInt(doctors.size)]
-                    val specialty = specialties[Random.nextInt(specialties.size)]
-                    Announcement(
-                            title = "Announcement $i",
-                            content = "Content for announcement $i",
-                            date = LocalDateTime.now(),
-                            specialties = mutableSetOf(specialty),
-                            createdBy = doctor
-                    )
-                }
-        announcementRepository.saveAll(announcements)
-    }
-
-    private fun initializeNotifications() {
-        val users = appUserRepository.findAll().toList()
-        val announcements = announcementRepository.findAll().toList()
-
-        val notifications = mutableListOf<Notification>()
-
-        users.forEach { user ->
-            notifications.add(
-                    Notification(
-                            message =
-                                    "Bienvenido a  Harmos! Tu cuenta ha sido creada exitosamente.",
-                            read = Random.nextBoolean(),
-                            date = LocalDateTime.now().minusDays(Random.nextLong(1, 7)),
-                            user = user,
-                            announcementId = null
-                    )
-            )
-
-            notifications.add(
-                    Notification(
-                            message =
-                                    "Mantenimiento de sistema planificado para el fin de semana.",
-                            read = Random.nextBoolean(),
-                            date = LocalDateTime.now().minusDays(Random.nextLong(0, 3)),
-                            user = user,
-                            announcementId = null
-                    )
-            )
-        }
-
-        announcements.forEach { announcement ->
-            val randomUsers = users.shuffled().take(Random.nextInt(5, 15))
-            randomUsers.forEach { user ->
-                if (user.id != announcement.createdBy.id) {
-                    notifications.add(
-                            Notification(
-                                    message = "Nuevo anuncio: ${announcement.title}",
-                                    read = Random.nextBoolean(),
-                                    date = announcement.date.plusMinutes(Random.nextLong(1, 30)),
-                                    user = user,
-                                    announcementId = announcement.id
-                            )
-                    )
-                }
-            }
-        }
-
-        notificationRepository.saveAll(notifications)
+        // Hibernate runs inserts before deletes at flush time; flush now so re-inserting
+        // the same unique names (specialties, emails) does not collide with the old rows.
+        roleRepository.flush()
     }
 }
