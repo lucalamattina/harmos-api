@@ -97,6 +97,13 @@ class SecurityConfiguration(
             .antMatchers(HttpMethod.DELETE, "/patients/**").hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
             // Restringir la asignación de doctores a pacientes solo a administradores
             .antMatchers(HttpMethod.POST, "/patients/*/doctors/*").hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
+            // Endpoints marcados como Admin en el informe (sección 4.6.6). Editar y borrar anuncios
+            // propios sigue abierto: lo decide el controlador (autor o administrador).
+            .antMatchers(HttpMethod.POST, "/announcements").hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
+            .antMatchers(HttpMethod.PUT, "/specialties/*").hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
+            .antMatchers(HttpMethod.DELETE, "/specialties/*").hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
+            .antMatchers(HttpMethod.POST, "/users/*/specialties/*").hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
+            .antMatchers(HttpMethod.POST, "/users/create-reset-token").hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
             .anyRequest().authenticated()
             .and()
             .addFilter(AuthenticationFilter(authManager, appUserService))
