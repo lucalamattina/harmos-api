@@ -50,6 +50,9 @@ class DataInitializer(
 
     private val logger = LoggerFactory.getLogger(DataInitializer::class.java)
 
+    // Spring calls run() through the proxy, so the whole seed is one transaction: a restart
+    // mid-seed rolls back instead of leaving the database wiped or half-loaded.
+    @Transactional
     override fun run(vararg args: String?) {
         if (repopulateDatabase) seed()
     }
