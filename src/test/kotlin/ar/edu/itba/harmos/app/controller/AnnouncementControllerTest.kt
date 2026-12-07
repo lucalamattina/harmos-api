@@ -176,11 +176,15 @@ class AnnouncementControllerTest {
             announcement(images = mutableListOf("stored-image"), files = mutableListOf("stored-file"))
             `when`(cloudinaryService.signedDeliveryUrl("stored-image")).thenReturn("signed-image")
             `when`(cloudinaryService.expiringUrl("stored-file", false)).thenReturn("expiring-file")
+            `when`(cloudinaryService.expiringUrl("stored-file", true)).thenReturn("expiring-download")
+            `when`(cloudinaryService.extractFilenameFromUrl("stored-file")).thenReturn("plan.pdf")
 
             mockMvc.perform(get("/announcements/5"))
                 .andExpect(status().isOk)
                 .andExpect(jsonPath("$.images[0]").value("signed-image"))
-                .andExpect(jsonPath("$.files[0]").value("expiring-file"))
+                .andExpect(jsonPath("$.files[0].url").value("expiring-file"))
+                .andExpect(jsonPath("$.files[0].download_url").value("expiring-download"))
+                .andExpect(jsonPath("$.files[0].filename").value("plan.pdf"))
         }
 
         @Test
