@@ -41,7 +41,7 @@ class AnnouncementController(
         return try {
             val announcement = announcementService.createAnnouncement(createAnnouncementRequest, appUser)
                 ?: return ResponseEntity(HttpStatus.BAD_REQUEST)
-            ResponseEntity(AnnouncementResponse.singleFromModel(announcement), HttpStatus.CREATED)
+            ResponseEntity(AnnouncementResponse.singleFromModel(announcement, cloudinaryService), HttpStatus.CREATED)
         } catch (ex: Exception) {
             logger.error("Error creating announcement", ex)
             ResponseEntity(mapOf("error" to "Error interno"), HttpStatus.INTERNAL_SERVER_ERROR)
@@ -57,7 +57,7 @@ class AnnouncementController(
         @RequestParam(required = false) specialties: List<String>?
     ): ResponseEntity<Any> {
         val announcements = announcementService.searchAnnouncementsByPage(page, size, specialties)
-        val response = announcements.map { AnnouncementResponse.singleFromModel(it) }
+        val response = announcements.map { AnnouncementResponse.singleFromModel(it, cloudinaryService) }
         return ResponseEntity.ok(response)
     }
 
@@ -68,7 +68,7 @@ class AnnouncementController(
     fun getById(@PathVariable id: Long): ResponseEntity<Any> {
         val announcement = announcementService.getAnnouncementById(id)
         return if (announcement != null) {
-            ResponseEntity(AnnouncementResponse.singleFromModel(announcement), HttpStatus.OK)
+            ResponseEntity(AnnouncementResponse.singleFromModel(announcement, cloudinaryService), HttpStatus.OK)
         } else ResponseEntity(HttpStatus.NOT_FOUND)
     }
 
@@ -78,46 +78,12 @@ class AnnouncementController(
             ?: return ResponseEntity(mapOf("error" to "Anuncio no encontrado"), HttpStatus.NOT_FOUND)
 
         try {
-            val imagesWithVariants = announcement.images.map { imageUrl ->
-                val publicId = cloudinaryService.extractPublicId(imageUrl)
-                mapOf(
-                    "url" to imageUrl,
-                    "public_id" to publicId,
-                    "variants" to cloudinaryService.getImageVariants(publicId)
-                )
-            }
-
-            val filesWithInfo = announcement.files.map { fileUrl ->
-                val publicId = cloudinaryService.extractPublicId(fileUrl)
-                val originalFilename = cloudinaryService.extractFilenameFromUrl(fileUrl)
-                val resourceType = if (fileUrl.contains("/image/upload/")) "image" else "raw"
-                val documentType = cloudinaryService.getDocumentType(originalFilename)
-                
-                val fileInfo = mutableMapOf<String, Any>(
-                    "url" to fileUrl,
-                    "download_url" to cloudinaryService.getDownloadUrl(publicId, originalFilename, fileUrl),
-                    "direct_url" to cloudinaryService.getDirectUrl(publicId, fileUrl),
-                    "signed_url" to cloudinaryService.getSignedUrl(publicId, resourceType),
-                    "signed_download_url" to cloudinaryService.getSignedDownloadUrl(publicId, originalFilename, resourceType),
-                    "public_id" to publicId,
-                    "filename" to originalFilename,
-                    "resource_type" to resourceType,
-                    "document_type" to documentType
-                )
-                
-                // Agregar previews para documentos (no para imágenes)
-                if (documentType in listOf("pdf", "word", "excel", "powerpoint")) {
-                    fileInfo["preview_url"] = cloudinaryService.getDocumentPreviewUrl(publicId, fileUrl)
-                    fileInfo["thumbnail_url"] = cloudinaryService.getDocumentThumbnail(publicId, fileUrl)
-                    fileInfo["pages"] = cloudinaryService.getDocumentPages(publicId, fileUrl, 3) // Máximo 3 páginas
-                }
-                
-                fileInfo.toMap()
-            }
+            val images = announcement.images.map { imageInfo(it) }
+            val files = announcement.files.map { fileInfo(it) }
 
             val response = mapOf(
-                "images" to imagesWithVariants,
-                "files" to filesWithInfo,
+                "images" to images,
+                "files" to files,
                 "total" to (announcement.images.size + announcement.files.size)
             )
 
@@ -147,7 +113,7 @@ class AnnouncementController(
         }
         return try {
             val updatedAnnouncement = announcementService.updateAnnouncement(id, editRequest)
-            ResponseEntity.ok(AnnouncementResponse.singleFromModel(updatedAnnouncement))
+            ResponseEntity.ok(AnnouncementResponse.singleFromModel(updatedAnnouncement, cloudinaryService))
         } catch (ex: RuntimeException) {
             ResponseEntity(mapOf("error" to "Announcement not found"), HttpStatus.NOT_FOUND)
         }
@@ -214,14 +180,8 @@ class AnnouncementController(
                     }
                     
                     val imageUrl = cloudinaryService.uploadImage(image, "announcements")
-                    val publicId = cloudinaryService.extractPublicId(imageUrl)
                     announcement.images.add(imageUrl)
-                    
-                    uploadedImages.add(mapOf(
-                        "url" to imageUrl,
-                        "public_id" to publicId,
-                        "variants" to cloudinaryService.getImageVariants(publicId)
-                    ))
+                    uploadedImages.add(imageInfo(imageUrl))
                 } catch (e: IllegalArgumentException) {
                     errors.add("Imagen ${image.originalFilename}: ${e.message}")
                 } catch (e: RuntimeException) {
@@ -252,17 +212,8 @@ class AnnouncementController(
                     }
                     
                     val fileUrl = cloudinaryService.uploadDocument(file, "announcements")
-                    val publicId = cloudinaryService.extractPublicId(fileUrl)
                     announcement.files.add(fileUrl)
-                    
-                    val originalFilename = file.originalFilename ?: "unknown"
-                    uploadedFiles.add(mapOf(
-                        "url" to fileUrl,
-                        "download_url" to cloudinaryService.getDownloadUrl(publicId, originalFilename, fileUrl),
-                        "direct_url" to cloudinaryService.getDirectUrl(publicId, fileUrl),
-                        "public_id" to publicId,
-                        "filename" to originalFilename
-                    ))
+                    uploadedFiles.add(fileInfo(fileUrl, file.originalFilename))
                 } catch (e: IllegalArgumentException) {
                     errors.add("Archivo ${file.originalFilename}: ${e.message}")
                 } catch (e: RuntimeException) {
@@ -298,7 +249,7 @@ class AnnouncementController(
     @DeleteMapping("/{id}/files")
     fun deleteAnnouncementFile(
         @PathVariable id: Long,
-        @RequestParam("fileUrl") fileUrl: String,
+        @RequestParam("publicId") publicId: String,
         @RequestParam("type") type: String, // "image" o "file"
         @CurrentUser appUser: AppUser?
     ): ResponseEntity<Any> {
@@ -310,20 +261,18 @@ class AnnouncementController(
             ?: return ResponseEntity(mapOf("error" to "Anuncio no encontrado"), HttpStatus.NOT_FOUND)
 
         return try {
-            val resourceType = if (type == "image") "image" else "raw"
-            
-            // Eliminar de Cloudinary usando método mejorado
-            val deleted = cloudinaryService.deleteFileEnhanced(fileUrl, resourceType)
-            if (!deleted) {
-                return ResponseEntity(mapOf("error" to "No se pudo eliminar el archivo de Cloudinary"), HttpStatus.NOT_FOUND)
-            }
-
-            // Eliminar de la base de datos
-            when (type) {
-                "image" -> announcement.images.remove(fileUrl)
-                "file" -> announcement.files.remove(fileUrl)
+            val storedUrls = when (type) {
+                "image" -> announcement.images
+                "file" -> announcement.files
                 else -> return ResponseEntity(mapOf("error" to "Tipo de archivo inválido"), HttpStatus.BAD_REQUEST)
             }
+            val storedUrl = storedUrls.firstOrNull { cloudinaryService.extractPublicId(it) == publicId }
+                ?: return ResponseEntity(mapOf("error" to "El archivo no pertenece a este anuncio"), HttpStatus.NOT_FOUND)
+
+            if (!cloudinaryService.deleteByUrl(storedUrl)) {
+                return ResponseEntity(mapOf("error" to "No se pudo eliminar el archivo de Cloudinary"), HttpStatus.NOT_FOUND)
+            }
+            storedUrls.remove(storedUrl)
 
             announcementService.updateAnnouncementFiles(announcement)
             ResponseEntity(mapOf("message" to "Archivo eliminado correctamente"), HttpStatus.OK)
@@ -333,5 +282,24 @@ class AnnouncementController(
                 HttpStatus.INTERNAL_SERVER_ERROR
             )
         }
+    }
+
+    private fun imageInfo(storedUrl: String): Map<String, Any> = mapOf(
+        "url" to cloudinaryService.signedDeliveryUrl(storedUrl),
+        "public_id" to cloudinaryService.extractPublicId(storedUrl)
+    )
+
+    private fun fileInfo(storedUrl: String, originalFilename: String? = null): Map<String, Any> {
+        val filename = originalFilename ?: cloudinaryService.extractFilenameFromUrl(storedUrl)
+        val viewUrl = cloudinaryService.expiringUrl(storedUrl)
+        return mapOf(
+            "url" to viewUrl,
+            "direct_url" to viewUrl,
+            "download_url" to cloudinaryService.expiringUrl(storedUrl, attachment = true),
+            "public_id" to cloudinaryService.extractPublicId(storedUrl),
+            "filename" to filename,
+            "resource_type" to cloudinaryService.resourceTypeOf(storedUrl),
+            "document_type" to cloudinaryService.getDocumentType(filename)
+        )
     }
 }

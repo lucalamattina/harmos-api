@@ -167,15 +167,15 @@ class AnnouncementServiceTest {
     fun `deleteAnnouncement deletes images and files from Cloudinary and then the announcement`() {
         val a = Fixtures.announcement(images = mutableListOf("img1", "img2"), files = mutableListOf("doc1"))
         `when`(repo.findById(5L)).thenReturn(Optional.of(a))
-        `when`(cloudinaryService.deleteFileEnhanced("img1", "image")).thenReturn(true)
-        `when`(cloudinaryService.deleteFileEnhanced("img2", "image")).thenReturn(false)
-        `when`(cloudinaryService.deleteFileEnhanced("doc1", "raw")).thenReturn(true)
+        `when`(cloudinaryService.deleteByUrl("img1")).thenReturn(true)
+        `when`(cloudinaryService.deleteByUrl("img2")).thenReturn(false)
+        `when`(cloudinaryService.deleteByUrl("doc1")).thenReturn(true)
 
         assertThat(service.deleteAnnouncement(5L)).isTrue
 
-        verify(cloudinaryService).deleteFileEnhanced("img1", "image")
-        verify(cloudinaryService).deleteFileEnhanced("img2", "image")
-        verify(cloudinaryService).deleteFileEnhanced("doc1", "raw")
+        verify(cloudinaryService).deleteByUrl("img1")
+        verify(cloudinaryService).deleteByUrl("img2")
+        verify(cloudinaryService).deleteByUrl("doc1")
         verify(repo).deleteById(5L)
     }
 
@@ -183,8 +183,8 @@ class AnnouncementServiceTest {
     fun `deleteAnnouncement continues even if Cloudinary fails`() {
         val a = Fixtures.announcement(images = mutableListOf("img"), files = mutableListOf("doc"))
         `when`(repo.findById(5L)).thenReturn(Optional.of(a))
-        `when`(cloudinaryService.deleteFileEnhanced("img", "image")).thenThrow(RuntimeException("cloudinary down"))
-        `when`(cloudinaryService.deleteFileEnhanced("doc", "raw")).thenThrow(RuntimeException("cloudinary down"))
+        `when`(cloudinaryService.deleteByUrl("img")).thenThrow(RuntimeException("cloudinary down"))
+        `when`(cloudinaryService.deleteByUrl("doc")).thenThrow(RuntimeException("cloudinary down"))
 
         assertThat(service.deleteAnnouncement(5L)).isTrue
         verify(repo).deleteById(5L)

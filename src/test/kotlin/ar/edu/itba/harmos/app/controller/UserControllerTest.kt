@@ -5,6 +5,7 @@ import ar.edu.itba.harmos.models.PasswordResetToken
 import ar.edu.itba.harmos.persistence.PasswordResetTokenRepository
 import ar.edu.itba.harmos.services.AnnouncementService
 import ar.edu.itba.harmos.services.AppUserService
+import ar.edu.itba.harmos.services.CloudinaryService
 import ar.edu.itba.harmos.services.ScheduleService
 import ar.edu.itba.harmos.services.SpecialtyService
 import org.junit.jupiter.api.BeforeEach
@@ -28,6 +29,7 @@ class UserControllerTest {
     @Mock private lateinit var scheduleService: ScheduleService
     @Mock private lateinit var specialtyService: SpecialtyService
     @Mock private lateinit var passwordResetTokenRepository: PasswordResetTokenRepository
+    @Mock private lateinit var cloudinaryService: CloudinaryService
 
     private lateinit var mockMvc: MockMvc
 
@@ -38,7 +40,8 @@ class UserControllerTest {
             announcementService,
             scheduleService,
             specialtyService,
-            passwordResetTokenRepository
+            passwordResetTokenRepository,
+            cloudinaryService
         )
         // Standalone setup: no Spring context, no security filters, full controller logic
         mockMvc = MockMvcBuilders.standaloneSetup(controller).build()

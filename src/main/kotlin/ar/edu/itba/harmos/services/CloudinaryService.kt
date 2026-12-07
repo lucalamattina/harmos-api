@@ -7,13 +7,27 @@ import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
 import org.springframework.web.multipart.MultipartFile
 import java.io.IOException
+import java.time.Clock
+
+data class CloudinaryAsset(
+    val publicId: String,
+    val resourceType: String,
+    val deliveryType: String,
+    val format: String,
+    val version: String?,
+    val path: String
+)
 
 @Service
 class CloudinaryService(
     @Value("\${cloudinary.cloud-name}") private val cloudName: String,
     @Value("\${cloudinary.api-key}") private val apiKey: String,
-    @Value("\${cloudinary.api-secret}") private val apiSecret: String
+    @Value("\${cloudinary.api-secret}") private val apiSecret: String,
+    @Value("\${cloudinary.root-folder:harmos}") private val rootFolder: String = "harmos",
+    @Value("\${cloudinary.download-ttl-seconds:600}") private val downloadTtlSeconds: Long = 600
 ) {
+
+    internal var clock: Clock = Clock.systemUTC()
 
     private val logger = LoggerFactory.getLogger(CloudinaryService::class.java)
 
@@ -39,8 +53,10 @@ class CloudinaryService(
         
         try {
             val uploadParams = ObjectUtils.asMap(
-                "folder", "harmos/$folder",
+                "folder", "$rootFolder/$folder",
                 "resource_type", "image",
+                "type", AUTHENTICATED,
+                "filename_override", file.originalFilename,
                 "quality", "auto",
                 "fetch_format", "auto",
                 "width", 1200,
@@ -75,16 +91,15 @@ class CloudinaryService(
             val sanitizedBasename = baseFilename.replace(Regex("[^a-zA-Z0-9._-]"), "")
             val timestamp = System.currentTimeMillis()
             
-            // Todos los documentos van como RAW para evitar problemas de acceso
             val uploadParams = ObjectUtils.asMap(
-                "public_id", "harmos/$folder/${sanitizedBasename}_$timestamp.$fileExtension",
+                "public_id", "$rootFolder/$folder/${sanitizedBasename}_$timestamp.$fileExtension",
                 "resource_type", "raw",
                 "format", fileExtension,
                 "overwrite", false,
                 "use_filename", true,
                 "unique_filename", false,
-                "access_mode", "public", // Asegurar acceso público
-                "type", "upload" // Tipo de upload público
+                "type", AUTHENTICATED,
+                "filename_override", originalFilename
             )
             
             val result = cloudinary.uploader().upload(file.bytes, uploadParams)
@@ -107,243 +122,84 @@ class CloudinaryService(
         }
     }
     
-    /**
-     * Elimina un archivo de Cloudinary
-     * @param publicId ID público del archivo en Cloudinary
-     * @param resourceType tipo de recurso ("image" o "raw")
-     */
-    fun deleteFile(publicId: String, resourceType: String = "image"): Boolean {
+    fun deleteFile(publicId: String, resourceType: String = "image", deliveryType: String = AUTHENTICATED): Boolean {
         return try {
-            logger.debug("deleteFile - attempting to delete publicId={} resourceType={}", publicId, resourceType)
-
-            val result = cloudinary.uploader().destroy(publicId, ObjectUtils.asMap("resource_type", resourceType))
-            logger.debug("deleteFile - Cloudinary response: {}", result)
-
-            val success = result["result"] == "ok"
-            logger.debug("deleteFile - success: {}", success)
-
-            success
+            val result = cloudinary.uploader().destroy(publicId, ObjectUtils.asMap(
+                "resource_type", resourceType,
+                "type", deliveryType,
+                "invalidate", true
+            ))
+            logger.debug("deleteFile - publicId={} resourceType={} type={} -> {}", publicId, resourceType, deliveryType, result)
+            result["result"] == "ok"
         } catch (e: Exception) {
             logger.error("deleteFile - failed for publicId={}", publicId, e)
             false
         }
     }
-    
-    /**
-     * Extrae el public_id de una URL de Cloudinary
-     */
-    fun extractPublicId(url: String): String {
-        logger.debug("extractPublicId - processing URL: {}", url)
 
-        return try {
-            // Para URLs con versión: https://res.cloudinary.com/cloud/resource_type/upload/v1234567890/path/file.ext
-            val regexWithVersion = """/v\d+/(.+)$""".toRegex()
-            val matchWithVersion = regexWithVersion.find(url)
-            if (matchWithVersion != null) {
-                val publicId = matchWithVersion.groupValues[1]
-                logger.debug("extractPublicId - extracted (with version): {}", publicId)
-                return publicId
-            }
-
-            // Para URLs sin versión: https://res.cloudinary.com/cloud/resource_type/upload/path/file.ext
-            val regexWithoutVersion = """/upload/(.+)$""".toRegex()
-            val matchWithoutVersion = regexWithoutVersion.find(url)
-            val publicId = matchWithoutVersion?.groupValues?.get(1) ?: ""
-            logger.debug("extractPublicId - extracted (without version): {}", publicId)
-
-            if (publicId.isEmpty()) {
-                logger.warn("extractPublicId - could not extract publicId from URL: {}", url)
-            }
-
-            publicId
-        } catch (e: Exception) {
-            logger.error("extractPublicId - error processing URL: {}", url, e)
-            ""
-        }
-    }
-
-    /**
-     * Método mejorado para eliminar archivos que intenta múltiples enfoques
-     */
-    fun deleteFileEnhanced(url: String, resourceType: String = "raw"): Boolean {
-        logger.debug("deleteFileEnhanced - processing URL: {}", url)
-
-        val publicId = extractPublicId(url)
-        if (publicId.isEmpty()) {
-            logger.warn("deleteFileEnhanced - could not extract publicId from URL: {}", url)
+    fun deleteByUrl(url: String): Boolean {
+        val asset = assetFromUrl(url)
+        if (asset == null) {
+            logger.warn("deleteByUrl - not a Cloudinary asset URL: {}", url)
             return false
         }
-
-        // Para imágenes, lo más común es que el publicId NO tenga extensión
-        if (resourceType == "image") {
-            // Intento 1: Para imágenes, intentar SIN extensión primero
-            val publicIdWithoutExt = if (publicId.contains(".")) {
-                publicId.substringBeforeLast(".")
-            } else {
-                publicId
-            }
-            logger.debug("deleteFileEnhanced - attempt 1 (image without extension): {}", publicIdWithoutExt)
-            if (deleteFile(publicIdWithoutExt, resourceType)) {
-                logger.info("deleteFileEnhanced - success (image, no extension): {}", publicIdWithoutExt)
-                return true
-            }
-
-            // Intento 2: Si no funcionó, intentar con la extensión original
-            if (publicId.contains(".")) {
-                logger.debug("deleteFileEnhanced - attempt 2 (image with extension): {}", publicId)
-                if (deleteFile(publicId, resourceType)) {
-                    logger.info("deleteFileEnhanced - success (image, with extension): {}", publicId)
-                    return true
-                }
-            }
-        } else {
-            // Para archivos RAW, intentar con el publicId completo primero
-            logger.debug("deleteFileEnhanced - attempt 1 (raw, full publicId): {}", publicId)
-            if (deleteFile(publicId, resourceType)) {
-                logger.info("deleteFileEnhanced - success (raw, full publicId): {}", publicId)
-                return true
-            }
-
-            // Intento 2: Para archivos RAW, intentar sin extensión
-            if (publicId.contains(".")) {
-                val publicIdWithoutExt = publicId.substringBeforeLast(".")
-                logger.debug("deleteFileEnhanced - attempt 2 (raw, without extension): {}", publicIdWithoutExt)
-                if (deleteFile(publicIdWithoutExt, resourceType)) {
-                    logger.info("deleteFileEnhanced - success (raw, no extension): {}", publicIdWithoutExt)
-                    return true
-                }
-            }
+        val deleted = deleteFile(asset.publicId, asset.resourceType, asset.deliveryType)
+        if (!deleted) {
+            logger.warn("deleteByUrl - Cloudinary did not delete {} ({}/{})", asset.publicId, asset.resourceType, asset.deliveryType)
         }
-
-        // Intento 3: Intentar con el otro resource type (con ambas variantes del publicId)
-        val alternativeResourceType = if (resourceType == "image") "raw" else "image"
-
-        // Primero sin extensión
-        val publicIdWithoutExt = if (publicId.contains(".")) {
-            publicId.substringBeforeLast(".")
-        } else {
-            publicId
-        }
-        logger.debug("deleteFileEnhanced - attempt 3 (alt type={}, no extension): {}", alternativeResourceType, publicIdWithoutExt)
-        if (deleteFile(publicIdWithoutExt, alternativeResourceType)) {
-            logger.info("deleteFileEnhanced - success (alt type, no extension): {}", publicIdWithoutExt)
-            return true
-        }
-
-        // Luego con extensión (si la tiene)
-        if (publicId.contains(".")) {
-            logger.debug("deleteFileEnhanced - attempt 4 (alt type={}, with extension): {}", alternativeResourceType, publicId)
-            if (deleteFile(publicId, alternativeResourceType)) {
-                logger.info("deleteFileEnhanced - success (alt type, with extension): {}", publicId)
-                return true
-            }
-        }
-
-        logger.warn("deleteFileEnhanced - all deletion attempts failed for URL: {}", url)
-        return false
+        return deleted
     }
 
-    /**
-     * Extrae el nombre de archivo original desde el public_id
-     */
+    fun assetFromUrl(url: String): CloudinaryAsset? {
+        val match = ASSET_URL.matchEntire(url.substringBefore('?').substringBefore('#')) ?: return null
+        val (resourceType, deliveryType, rest) = match.destructured
+        val withoutSignature = rest.replace(SIGNATURE_PREFIX, "")
+        val versionMatch = VERSION_PREFIX.find(withoutSignature)
+        val version = versionMatch?.groupValues?.get(1)
+        val path = if (versionMatch != null) withoutSignature.substring(versionMatch.range.last + 1) else withoutSignature
+        if (path.isBlank()) return null
+        val lastSegment = path.substringAfterLast('/')
+        return if (resourceType != "raw" && lastSegment.contains('.')) {
+            CloudinaryAsset(path.substringBeforeLast('.'), resourceType, deliveryType, lastSegment.substringAfterLast('.'), version, path)
+        } else {
+            CloudinaryAsset(path, resourceType, deliveryType, "", version, path)
+        }
+    }
+
+    fun resourceTypeOf(url: String): String = assetFromUrl(url)?.resourceType ?: "raw"
+
+    fun extractPublicId(url: String): String = assetFromUrl(url)?.publicId ?: ""
+
     fun extractFilenameFromPublicId(publicId: String): String {
-        // El public_id tiene el formato: harmos/folder/filename_timestamp.ext
         val filename = publicId.substringAfterLast("/")
-        
-        // Buscar el patrón filename_timestamp.ext y extraer filename.ext
-        val timestampRegex = """^(.+)_\d+(\..+)$""".toRegex()
-        val matchResult = timestampRegex.find(filename)
-        
-        return if (matchResult != null) {
-            val baseName = matchResult.groupValues[1] // Parte antes del timestamp
-            val extension = matchResult.groupValues[2] // Extensión
-            "$baseName$extension"
-        } else {
-            filename // Si no hay timestamp, devolver tal como está
-        }
-    }
-    
-    /**
-     * Extrae el nombre de archivo original desde URL de Cloudinary
-     */
-    fun extractFilenameFromUrl(url: String): String {
-        val publicId = extractPublicId(url)
-        return extractFilenameFromPublicId(publicId)
+        val match = """^(.+)_\d+(\..+)$""".toRegex().find(filename) ?: return filename
+        return match.groupValues[1] + match.groupValues[2]
     }
 
-    /**
-     * Genera una URL de descarga que preserva el nombre original del archivo
-     */
-    fun getDownloadUrl(publicId: String, originalFilename: String? = null, fileUrl: String? = null): String {
-        val filename = originalFilename ?: extractFilenameFromPublicId(publicId)
-        
-        // Detectar si el archivo está en image o raw upload basándose en la URL original
-        val resourcePath = when {
-            fileUrl?.contains("/image/upload/") == true -> "image"
-            fileUrl?.contains("/raw/upload/") == true -> "raw"
-            else -> "raw" // Por defecto raw para nuevos archivos
-        }
-        
-        // Generar URL de descarga con attachment flag (formato correcto)
-        return "https://res.cloudinary.com/$cloudName/$resourcePath/upload/fl_attachment/$publicId?dl=$filename"
+    fun extractFilenameFromUrl(url: String): String =
+        assetFromUrl(url)?.let { extractFilenameFromPublicId(it.path) } ?: ""
+
+    fun signedDeliveryUrl(storedUrl: String): String {
+        val asset = assetFromUrl(storedUrl) ?: return ""
+        val url = cloudinary.url()
+            .type(asset.deliveryType)
+            .resourceType(asset.resourceType)
+            .signed(true)
+        if (asset.version != null) url.version(asset.version)
+        if (asset.format.isNotEmpty()) url.format(asset.format)
+        return url.generate(asset.publicId) ?: ""
     }
-    
-    /**
-     * Genera una URL de visualización directa para documentos
-     */
-    fun getDirectUrl(publicId: String, fileUrl: String? = null): String {
-        // Detectar si el archivo está en image o raw upload basándose en la URL original
-        val resourcePath = when {
-            fileUrl?.contains("/image/upload/") == true -> "image"
-            fileUrl?.contains("/raw/upload/") == true -> "raw"
-            else -> "raw" // Por defecto raw para nuevos archivos
-        }
-        
-        // Usar el método oficial de Cloudinary para generar URLs
-        return cloudinary.url()
-            .resourceType(resourcePath)
-            .secure(true)
-            .generate(publicId) ?: ""
-    }
-    
-    /**
-     * Obtiene una URL transformada de una imagen
-     * @param publicId ID público de la imagen
-     * @param width ancho deseado
-     * @param height alto deseado
-     * @param crop tipo de recorte
-     */
-    fun getTransformedImageUrl(publicId: String, width: Int? = null, height: Int? = null, crop: String = "fill"): String {
-        // Construir URL manual con transformaciones si es necesario
-        val baseUrl = cloudinary.url().generate(publicId) ?: ""
-        
-        if (width == null && height == null) {
-            return baseUrl
-        }
-        
-        // Para transformaciones complejas, usar la URL base de Cloudinary
-        var transformParams = "q_auto,f_auto,c_$crop"
-        width?.let { transformParams += ",w_$it" }
-        height?.let { transformParams += ",h_$it" }
-        
-        // Extraer el public_id y construir URL con transformaciones
-        val cloudUrl = "https://res.cloudinary.com/$cloudName/image/upload/$transformParams/$publicId"
-        return cloudUrl
-    }
-    
-    /**
-     * Obtiene URLs de imagen en diferentes tamaños (thumbnails)
-     */
-    fun getImageVariants(publicId: String): Map<String, String> {
-        return mapOf(
-            "thumbnail" to getTransformedImageUrl(publicId, 150, 150, "fill"),
-            "small" to getTransformedImageUrl(publicId, 400, 300, "fill"),
-            "medium" to getTransformedImageUrl(publicId, 800, 600, "fill"),
-            "large" to getTransformedImageUrl(publicId, 1200, 900, "fill"),
-            "original" to (cloudinary.url().generate(publicId) ?: "")
+
+    fun expiringUrl(storedUrl: String, attachment: Boolean = false): String {
+        val asset = assetFromUrl(storedUrl) ?: return ""
+        val options = mutableMapOf<String, Any>(
+            "type" to asset.deliveryType,
+            "resource_type" to asset.resourceType,
+            "expires_at" to clock.instant().epochSecond + downloadTtlSeconds
         )
+        if (attachment) options["attachment"] = true
+        return cloudinary.privateDownload(asset.publicId, asset.format, options) ?: ""
     }
-    
     /**
      * Verifica si un archivo es una imagen válida
      */
@@ -385,79 +241,6 @@ class CloudinaryService(
     }
 
     /**
-     * Genera URLs firmadas que evitan restricciones de seguridad
-     */
-    fun getSignedUrl(publicId: String, resourceType: String = "raw"): String {
-        return cloudinary.url()
-            .resourceType(resourceType)
-            .secure(true)
-            .signed(true)
-            .generate(publicId) ?: ""
-    }
-    
-    /**
-     * Genera URLs de descarga firmadas
-     */
-    fun getSignedDownloadUrl(publicId: String, filename: String, resourceType: String = "raw"): String {
-        val baseUrl = cloudinary.url()
-            .resourceType(resourceType)
-            .secure(true)
-            .signed(true)
-            .generate(publicId) ?: ""
-        return "$baseUrl?fl_attachment=$filename"
-    }
-
-    /**
-     * Genera URL de preview para documentos (Word, PDF, etc.)
-     */
-    fun getDocumentPreviewUrl(publicId: String, fileUrl: String? = null, page: Int = 1): String {
-        val resourcePath = when {
-            fileUrl?.contains("/image/upload/") == true -> "image"
-            fileUrl?.contains("/raw/upload/") == true -> "raw"
-            else -> "raw"
-        }
-        
-        // Para documentos, Cloudinary puede generar previews como imagen
-        return "https://res.cloudinary.com/$cloudName/$resourcePath/upload/f_jpg,pg_$page,w_800,h_600,c_fit/$publicId"
-    }
-    
-    /**
-     * Genera múltiples páginas de preview para documentos
-     */
-    fun getDocumentPages(publicId: String, fileUrl: String? = null, maxPages: Int = 5): List<Map<String, Any>> {
-        val pages = mutableListOf<Map<String, Any>>()
-        
-        for (page in 1..maxPages) {
-            try {
-                val previewUrl = getDocumentPreviewUrl(publicId, fileUrl, page)
-                pages.add(mapOf(
-                    "page" to page,
-                    "preview_url" to previewUrl,
-                    "thumbnail_url" to getDocumentThumbnail(publicId, fileUrl, page)
-                ))
-            } catch (e: Exception) {
-                // Si falla una página, parar
-                break
-            }
-        }
-        
-        return pages
-    }
-    
-    /**
-     * Genera thumbnail pequeño de una página específica
-     */
-    fun getDocumentThumbnail(publicId: String, fileUrl: String? = null, page: Int = 1): String {
-        val resourcePath = when {
-            fileUrl?.contains("/image/upload/") == true -> "image"
-            fileUrl?.contains("/raw/upload/") == true -> "raw"
-            else -> "raw"
-        }
-        
-        return "https://res.cloudinary.com/$cloudName/$resourcePath/upload/f_jpg,pg_$page,w_200,h_150,c_fit/$publicId"
-    }
-    
-    /**
      * Detecta el tipo de documento basado en la extensión
      */
     fun getDocumentType(filename: String): String {
@@ -471,4 +254,11 @@ class CloudinaryService(
             else -> "document"
         }
     }
-} 
+
+    companion object {
+        const val AUTHENTICATED = "authenticated"
+        private val ASSET_URL = """^https?://[^/]+/[^/]+/(image|raw|video)/(upload|authenticated|private)/(.+)$""".toRegex()
+        private val SIGNATURE_PREFIX = """^s--[^/]+--/""".toRegex()
+        private val VERSION_PREFIX = """^v(\d+)/""".toRegex()
+    }
+}

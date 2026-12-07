@@ -475,26 +475,21 @@ class ReportController(
                 return ResponseEntity(mapOf("error" to "Este reporte no tiene archivo asociado"), HttpStatus.NOT_FOUND)
             }
 
-            val publicId = cloudinaryService.extractPublicId(report.fileUrl)
+            val asset = cloudinaryService.assetFromUrl(report.fileUrl)
+                ?: return ResponseEntity(mapOf("error" to "Información del archivo inválida"), HttpStatus.INTERNAL_SERVER_ERROR)
             val originalFilename = cloudinaryService.extractFilenameFromUrl(report.fileUrl)
-            val resourceType = if (report.fileUrl.contains("/image/upload/")) "image" else "raw"
-            val documentType = cloudinaryService.getDocumentType(originalFilename)
-            
-            // Verificar que se pudo extraer información válida del archivo
-            if (publicId.isBlank() || originalFilename.isBlank()) {
-                return ResponseEntity(mapOf("error" to "Información del archivo inválida"), HttpStatus.INTERNAL_SERVER_ERROR)
-            }
-            
-            val fileInfo = mutableMapOf<String, Any>(
-                "url" to report.fileUrl,
-                "download_url" to cloudinaryService.getDownloadUrl(publicId, originalFilename, report.fileUrl),
-                "direct_url" to cloudinaryService.getDirectUrl(publicId, report.fileUrl),
-                "public_id" to publicId,
+            val viewUrl = cloudinaryService.expiringUrl(report.fileUrl)
+
+            val fileInfo = mapOf(
+                "url" to viewUrl,
+                "download_url" to cloudinaryService.expiringUrl(report.fileUrl, attachment = true),
+                "direct_url" to viewUrl,
+                "public_id" to asset.publicId,
                 "filename" to originalFilename,
-                "resource_type" to resourceType,
-                "document_type" to documentType
+                "resource_type" to asset.resourceType,
+                "document_type" to cloudinaryService.getDocumentType(originalFilename)
             )
-            
+
             ResponseEntity.ok(fileInfo)
         } catch (e: IllegalArgumentException) {
             ResponseEntity(mapOf("error" to "ID inválido: ${e.message}"), HttpStatus.BAD_REQUEST)

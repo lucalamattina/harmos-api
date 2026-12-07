@@ -5,6 +5,7 @@ import ar.edu.itba.harmos.models.AppUser
 import ar.edu.itba.harmos.models.Report
 import ar.edu.itba.harmos.security.resolvers.CurrentUserArgumentResolver
 import ar.edu.itba.harmos.services.AppUserService
+import ar.edu.itba.harmos.services.CloudinaryAsset
 import ar.edu.itba.harmos.services.CloudinaryService
 import ar.edu.itba.harmos.services.ReportService
 import ar.edu.itba.harmos.testutil.Fixtures
@@ -65,7 +66,9 @@ class ReportControllerCrudTest {
         `when`(reportService.getReportById(50L)).thenReturn(report)
         `when`(cloudinaryService.extractPublicId(anyString())).thenReturn("harmos/reports/informe_123.pdf")
         `when`(cloudinaryService.extractFilenameFromUrl(anyString())).thenReturn("informe.pdf")
-        `when`(cloudinaryService.getDownloadUrl(anyString(), nullable(String::class.java), nullable(String::class.java))).thenReturn("https://dl")
+        `when`(cloudinaryService.expiringUrl(anyString(), org.mockito.Mockito.anyBoolean())).thenAnswer {
+            if (it.arguments[1] as Boolean) "https://dl" else "https://view"
+        }
         mockMvc = MockMvcBuilders.standaloneSetup(ReportController(reportService, cloudinaryService))
             .setCustomArgumentResolvers(CurrentUserArgumentResolver(appUserService))
             .build()
@@ -270,6 +273,16 @@ class ReportControllerCrudTest {
         }
 
         @Test
+        fun `does not generate any URL when access is forbidden`() {
+            Fixtures.authenticateAs(outsider)
+
+            mockMvc.perform(get("/reports/50/file")).andExpect(status().isForbidden)
+
+            verify(cloudinaryService, never()).expiringUrl(anyString(), org.mockito.Mockito.anyBoolean())
+            verify(cloudinaryService, never()).signedDeliveryUrl(anyString())
+        }
+
+        @Test
         fun `returns 404 when the report has no file`() {
             `when`(reportService.getReportById(53L)).thenReturn(Fixtures.report(53, author, patient, fileUrl = ""))
             Fixtures.authenticateAs(author)
@@ -279,34 +292,38 @@ class ReportControllerCrudTest {
         }
 
         @Test
-        fun `returns 500 when the public id cannot be extracted`() {
+        fun `returns 500 when the stored URL is not a Cloudinary asset`() {
             Fixtures.authenticateAs(author)
-            `when`(cloudinaryService.extractPublicId(anyString())).thenReturn("")
-            `when`(cloudinaryService.extractFilenameFromUrl(anyString())).thenReturn("x.pdf")
+            `when`(cloudinaryService.assetFromUrl(anyString())).thenReturn(null)
             mockMvc.perform(get("/reports/50/file")).andExpect(status().isInternalServerError)
+            verify(cloudinaryService, never()).expiringUrl(anyString(), org.mockito.Mockito.anyBoolean())
         }
 
         @Test
         fun `returns 200 with file info for a colleague doctor`() {
             Fixtures.authenticateAs(colleague)
-            `when`(cloudinaryService.extractPublicId(report.fileUrl)).thenReturn("harmos/reports/informe_123.pdf")
+            `when`(cloudinaryService.assetFromUrl(report.fileUrl))
+                .thenReturn(CloudinaryAsset("harmos/reports/informe_123.pdf", "raw", "authenticated", "", "1", "harmos/reports/informe_123.pdf"))
             `when`(cloudinaryService.extractFilenameFromUrl(report.fileUrl)).thenReturn("informe.pdf")
             `when`(cloudinaryService.getDocumentType("informe.pdf")).thenReturn("pdf")
-            `when`(cloudinaryService.getDownloadUrl(anyString(), anyString(), anyString())).thenReturn("https://dl")
-            `when`(cloudinaryService.getDirectUrl(anyString(), anyString())).thenReturn("https://direct")
 
             mockMvc.perform(get("/reports/50/file"))
                 .andExpect(status().isOk)
                 .andExpect(jsonPath("$.filename").value("informe.pdf"))
+                .andExpect(jsonPath("$.public_id").value("harmos/reports/informe_123.pdf"))
                 .andExpect(jsonPath("$.resource_type").value("raw"))
                 .andExpect(jsonPath("$.document_type").value("pdf"))
+                .andExpect(jsonPath("$.url").value("https://view"))
+                .andExpect(jsonPath("$.direct_url").value("https://view"))
                 .andExpect(jsonPath("$.download_url").value("https://dl"))
+            verify(cloudinaryService).expiringUrl(report.fileUrl, false)
+            verify(cloudinaryService).expiringUrl(report.fileUrl, true)
         }
 
         @Test
         fun `returns 500 when Cloudinary throws`() {
             Fixtures.authenticateAs(admin)
-            `when`(cloudinaryService.extractPublicId(anyString())).thenThrow(RuntimeException("x"))
+            `when`(cloudinaryService.assetFromUrl(anyString())).thenThrow(RuntimeException("x"))
             mockMvc.perform(get("/reports/50/file")).andExpect(status().isInternalServerError)
         }
     }

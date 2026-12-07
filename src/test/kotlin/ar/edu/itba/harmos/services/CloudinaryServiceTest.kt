@@ -19,20 +19,30 @@ import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.springframework.mock.web.MockMultipartFile
 import java.io.IOException
+import java.net.URI
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 
 class CloudinaryServiceTest {
     private val cloudName = "demo-cloud"
     private lateinit var service: CloudinaryService
     private lateinit var uploader: Uploader
+    private val now = Instant.parse("2026-12-07T12:00:00Z")
 
     @BeforeEach
     fun setUp() {
         service = CloudinaryService(cloudName, "api-key", "api-secret")
+        service.clock = Clock.fixed(now, ZoneOffset.UTC)
         uploader = mock(Uploader::class.java)
         val cloudinary = mock(Cloudinary::class.java)
         `when`(cloudinary.uploader()).thenReturn(uploader)
         val realCloudinary = Cloudinary(mapOf("cloud_name" to cloudName, "api_key" to "k", "api_secret" to "s", "secure" to true))
         `when`(cloudinary.url()).thenAnswer { realCloudinary.url() }
+        `when`(cloudinary.privateDownload(anyString(), anyString(), anyMap<String, Any>())).thenAnswer {
+            @Suppress("UNCHECKED_CAST")
+            realCloudinary.privateDownload(it.getArgument(0), it.getArgument(1), it.getArgument(2) as Map<String, Any>)
+        }
         val field = CloudinaryService::class.java.getDeclaredField("cloudinary\$delegate")
         field.isAccessible = true
         field.set(service, lazyOf(cloudinary))
@@ -128,6 +138,38 @@ class CloudinaryServiceTest {
         }
 
         @Test
+        fun `uploadImage uploads as authenticated with the original filename`() {
+            `when`(uploader.upload(any(), anyMap<Any, Any>())).thenReturn(mapOf("secure_url" to "u"))
+
+            service.uploadImage(image(name = "Jornada.png"), "announcements")
+
+            val params = mapCaptor()
+            verify(uploader).upload(any(), params.capture())
+            assertThat(params.value["type"]).isEqualTo("authenticated")
+            assertThat(params.value["filename_override"]).isEqualTo("Jornada.png")
+            assertThat(params.value).doesNotContainKey("access_mode")
+        }
+
+        @Test
+        fun `uploads use the configured root folder`() {
+            val scoped = CloudinaryService(cloudName, "k", "s", rootFolder = "harmos-prueba")
+            val field = CloudinaryService::class.java.getDeclaredField("cloudinary\$delegate")
+            field.isAccessible = true
+            val cloudinary = mock(Cloudinary::class.java)
+            `when`(cloudinary.uploader()).thenReturn(uploader)
+            field.set(scoped, lazyOf(cloudinary))
+            `when`(uploader.upload(any(), anyMap<Any, Any>())).thenReturn(mapOf("secure_url" to "u"))
+
+            scoped.uploadImage(image(), "announcements")
+            scoped.uploadDocument(document(name = "a.pdf"), "reports")
+
+            val params = mapCaptor()
+            verify(uploader, times(2)).upload(any(), params.capture())
+            assertThat(params.allValues[0]["folder"]).isEqualTo("harmos-prueba/announcements")
+            assertThat(params.allValues[1]["public_id"] as String).startsWith("harmos-prueba/reports/a_")
+        }
+
+        @Test
         fun `uploadImage rejects invalid files without calling Cloudinary`() {
             assertThatThrownBy { service.uploadImage(document(), "announcements") }
                 .isInstanceOf(IllegalArgumentException::class.java)
@@ -159,6 +201,19 @@ class CloudinaryServiceTest {
             assertThat(params.value["public_id"] as String)
                 .startsWith("harmos/reports/MiInformefinal_")
                 .endsWith(".pdf")
+        }
+
+        @Test
+        fun `uploadDocument uploads as authenticated with the original filename`() {
+            `when`(uploader.upload(any(), anyMap<Any, Any>())).thenReturn(mapOf("secure_url" to "u"))
+
+            service.uploadDocument(document(name = "Mi Informe.pdf"), "reports")
+
+            val params = mapCaptor()
+            verify(uploader).upload(any(), params.capture())
+            assertThat(params.value["type"]).isEqualTo("authenticated")
+            assertThat(params.value["filename_override"]).isEqualTo("Mi Informe.pdf")
+            assertThat(params.value).doesNotContainKey("access_mode")
         }
 
         @Test
@@ -219,78 +274,117 @@ class CloudinaryServiceTest {
         }
 
         @Test
-        fun `deleteFileEnhanced returns false for a non-Cloudinary URL`() {
-            assertThat(service.deleteFileEnhanced("https://example.com/foo.png")).isFalse
+        fun `deleteFile destroys the authenticated asset and invalidates the CDN`() {
+            `when`(uploader.destroy(anyString(), anyMap<Any, Any>())).thenReturn(mapOf("result" to "ok"))
+
+            service.deleteFile("harmos/r/doc.pdf", "raw")
+
+            val captor = mapCaptor()
+            verify(uploader).destroy(eq("harmos/r/doc.pdf"), captor.capture())
+            assertThat(captor.value).isEqualTo(mapOf("resource_type" to "raw", "type" to "authenticated", "invalidate" to true))
+        }
+
+        @Test
+        fun `deleteByUrl returns false for a non-Cloudinary URL`() {
+            assertThat(service.deleteByUrl("https://example.com/foo.png")).isFalse
             verify(uploader, never()).destroy(anyString(), anyMap<Any, Any>())
         }
 
         @Test
-        fun `deleteFileEnhanced image tries without extension first`() {
-            `when`(uploader.destroy(eq("harmos/ann/foto"), anyMap<Any, Any>())).thenReturn(mapOf("result" to "ok"))
+        fun `deleteByUrl destroys an authenticated image by its public_id without extension`() {
+            `when`(uploader.destroy(anyString(), anyMap<Any, Any>())).thenReturn(mapOf("result" to "ok"))
 
-            val ok = service.deleteFileEnhanced("https://res.cloudinary.com/c/image/upload/v123/harmos/ann/foto.png", "image")
+            val ok = service.deleteByUrl("https://res.cloudinary.com/c/image/authenticated/s--AbC123_-x--/v123/harmos/ann/foto.png")
 
             assertThat(ok).isTrue
-            verify(uploader, times(1)).destroy(anyString(), anyMap<Any, Any>())
-        }
-
-        @Test
-        fun `deleteFileEnhanced image falls back to the publicId with extension`() {
-            `when`(uploader.destroy(anyString(), anyMap<Any, Any>())).thenReturn(mapOf("result" to "not found"))
-            `when`(uploader.destroy(eq("harmos/ann/foto.png"), anyMap<Any, Any>())).thenReturn(mapOf("result" to "ok"))
-
-            assertThat(service.deleteFileEnhanced("https://res.cloudinary.com/c/image/upload/v1/harmos/ann/foto.png", "image")).isTrue
-            verify(uploader, times(2)).destroy(anyString(), anyMap<Any, Any>())
-        }
-
-        @Test
-        fun `deleteFileEnhanced raw tries the full publicId first`() {
-            `when`(uploader.destroy(eq("harmos/r/doc.pdf"), anyMap<Any, Any>())).thenReturn(mapOf("result" to "ok"))
-
-            assertThat(service.deleteFileEnhanced("https://res.cloudinary.com/c/raw/upload/v9/harmos/r/doc.pdf")).isTrue
-            verify(uploader, times(1)).destroy(anyString(), anyMap<Any, Any>())
-        }
-
-        @Test
-        fun `deleteFileEnhanced raw falls back to the publicId without extension`() {
-            `when`(uploader.destroy(anyString(), anyMap<Any, Any>())).thenReturn(mapOf("result" to "not found"))
-            `when`(uploader.destroy(eq("harmos/r/doc"), anyMap<Any, Any>())).thenReturn(mapOf("result" to "ok"))
-
-            assertThat(service.deleteFileEnhanced("https://res.cloudinary.com/c/raw/upload/v9/harmos/r/doc.pdf", "raw")).isTrue
-        }
-
-        @Test
-        fun `deleteFileEnhanced tries the alternative resource type`() {
             val captor = mapCaptor()
-            `when`(uploader.destroy(anyString(), anyMap<Any, Any>())).thenReturn(mapOf("result" to "not found"))
-
-            val ok = service.deleteFileEnhanced("https://res.cloudinary.com/c/raw/upload/v9/harmos/r/doc.pdf", "raw")
-
-            assertThat(ok).isFalse
-            verify(uploader, times(4)).destroy(anyString(), captor.capture())
-            assertThat(captor.allValues.map { it["resource_type"] }).containsExactly("raw", "raw", "image", "image")
+            verify(uploader, times(1)).destroy(eq("harmos/ann/foto"), captor.capture())
+            assertThat(captor.value["resource_type"]).isEqualTo("image")
+            assertThat(captor.value["type"]).isEqualTo("authenticated")
+            assertThat(captor.value["invalidate"]).isEqualTo(true)
         }
 
         @Test
-        fun `deleteFileEnhanced without extension makes only two attempts`() {
-            `when`(uploader.destroy(anyString(), anyMap<Any, Any>())).thenReturn(mapOf("result" to "not found"))
+        fun `deleteByUrl destroys a raw document by its full public_id`() {
+            `when`(uploader.destroy(anyString(), anyMap<Any, Any>())).thenReturn(mapOf("result" to "ok"))
 
-            assertThat(service.deleteFileEnhanced("https://res.cloudinary.com/c/image/upload/harmos/ann/foto", "image")).isFalse
-            verify(uploader, times(2)).destroy(anyString(), anyMap<Any, Any>())
+            assertThat(service.deleteByUrl("https://res.cloudinary.com/c/raw/authenticated/s--xyz--/v9/harmos/r/doc_1.pdf")).isTrue
+
+            val captor = mapCaptor()
+            verify(uploader, times(1)).destroy(eq("harmos/r/doc_1.pdf"), captor.capture())
+            assertThat(captor.value["resource_type"]).isEqualTo("raw")
+            assertThat(captor.value["type"]).isEqualTo("authenticated")
         }
 
         @Test
-        fun `deleteFileEnhanced succeeds on the last attempt with the alternative type and extension`() {
-            `when`(uploader.destroy(anyString(), anyMap<Any, Any>())).thenReturn(mapOf("result" to "not found"))
-            `when`(uploader.destroy(eq("harmos/ann/foto.png"), eq(mapOf("resource_type" to "raw")))).thenReturn(mapOf("result" to "ok"))
+        fun `deleteByUrl keeps the delivery type of assets uploaded before the migration`() {
+            `when`(uploader.destroy(anyString(), anyMap<Any, Any>())).thenReturn(mapOf("result" to "ok"))
 
-            assertThat(service.deleteFileEnhanced("https://res.cloudinary.com/c/image/upload/v1/harmos/ann/foto.png", "image")).isTrue
-            verify(uploader, times(4)).destroy(anyString(), anyMap<Any, Any>())
+            service.deleteByUrl("https://res.cloudinary.com/c/raw/upload/v9/harmos/r/doc.pdf")
+
+            val captor = mapCaptor()
+            verify(uploader).destroy(eq("harmos/r/doc.pdf"), captor.capture())
+            assertThat(captor.value["type"]).isEqualTo("upload")
+        }
+
+        @Test
+        fun `deleteByUrl makes a single attempt and reports failure`() {
+            `when`(uploader.destroy(anyString(), anyMap<Any, Any>())).thenReturn(mapOf("result" to "not found"))
+
+            assertThat(service.deleteByUrl("https://res.cloudinary.com/c/raw/authenticated/s--x--/v9/harmos/r/doc.pdf")).isFalse
+            verify(uploader, times(1)).destroy(anyString(), anyMap<Any, Any>())
         }
     }
 
     @Nested
     inner class UrlHelpers {
+        @Test
+        fun `assetFromUrl parses an authenticated raw URL with signature and version`() {
+            val asset = service.assetFromUrl("https://res.cloudinary.com/c/raw/authenticated/s--ZI1y57jH--/v1700000000/harmos/r/a_1.pdf")
+
+            assertThat(asset).isEqualTo(CloudinaryAsset("harmos/r/a_1.pdf", "raw", "authenticated", "", "1700000000", "harmos/r/a_1.pdf"))
+        }
+
+        @Test
+        fun `assetFromUrl parses an authenticated image URL and splits the format`() {
+            val asset = service.assetFromUrl("https://res.cloudinary.com/c/image/authenticated/s--G7K-ov2x--/v42/harmos/ann/foto.png")!!
+
+            assertThat(asset.publicId).isEqualTo("harmos/ann/foto")
+            assertThat(asset.resourceType).isEqualTo("image")
+            assertThat(asset.deliveryType).isEqualTo("authenticated")
+            assertThat(asset.format).isEqualTo("png")
+            assertThat(asset.version).isEqualTo("42")
+        }
+
+        @Test
+        fun `assetFromUrl parses URLs without version or signature`() {
+            assertThat(service.assetFromUrl("https://res.cloudinary.com/c/image/authenticated/s--x--/harmos/x/y.png")!!.publicId)
+                .isEqualTo("harmos/x/y")
+            assertThat(service.assetFromUrl("https://res.cloudinary.com/c/raw/upload/harmos/x/y.docx")!!.publicId)
+                .isEqualTo("harmos/x/y.docx")
+        }
+
+        @Test
+        fun `assetFromUrl ignores the query string`() {
+            assertThat(service.assetFromUrl("https://res.cloudinary.com/c/raw/authenticated/s--x--/v1/harmos/r/a.pdf?_a=123")!!.publicId)
+                .isEqualTo("harmos/r/a.pdf")
+        }
+
+        @Test
+        fun `assetFromUrl returns null for foreign or incomplete URLs`() {
+            assertThat(service.assetFromUrl("https://example.com/foo")).isNull()
+            assertThat(service.assetFromUrl("https://res.cloudinary.com/c/raw/authenticated/s--x--/v1/")).isNull()
+            assertThat(service.assetFromUrl("")).isNull()
+        }
+
+        @Test
+        fun `resourceTypeOf uses the resource segment, not the delivery type`() {
+            assertThat(service.resourceTypeOf("https://res.cloudinary.com/c/image/authenticated/s--x--/v1/harmos/a.png")).isEqualTo("image")
+            assertThat(service.resourceTypeOf("https://res.cloudinary.com/c/image/upload/v1/harmos/a.png")).isEqualTo("image")
+            assertThat(service.resourceTypeOf("https://res.cloudinary.com/c/raw/authenticated/s--x--/v1/harmos/a.pdf")).isEqualTo("raw")
+            assertThat(service.resourceTypeOf("https://example.com/a.png")).isEqualTo("raw")
+        }
+
         @Test
         fun `extractPublicId with version`() {
             assertThat(service.extractPublicId("https://res.cloudinary.com/c/raw/upload/v1700000000/harmos/r/a_1.pdf"))
@@ -298,9 +392,9 @@ class CloudinaryServiceTest {
         }
 
         @Test
-        fun `extractPublicId without version`() {
+        fun `extractPublicId drops the extension of images`() {
             assertThat(service.extractPublicId("https://res.cloudinary.com/c/image/upload/harmos/x/y.png"))
-                .isEqualTo("harmos/x/y.png")
+                .isEqualTo("harmos/x/y")
         }
 
         @Test
@@ -319,76 +413,78 @@ class CloudinaryServiceTest {
         }
 
         @Test
-        fun `extractFilenameFromUrl combines both`() {
-            assertThat(service.extractFilenameFromUrl("https://res.cloudinary.com/c/raw/upload/v1/harmos/r/plan_123.docx"))
+        fun `extractFilenameFromUrl keeps the extension of images`() {
+            assertThat(service.extractFilenameFromUrl("https://res.cloudinary.com/c/raw/authenticated/s--x--/v1/harmos/r/plan_123.docx"))
                 .isEqualTo("plan.docx")
+            assertThat(service.extractFilenameFromUrl("https://res.cloudinary.com/c/image/authenticated/s--x--/v1/harmos/r/foto.png"))
+                .isEqualTo("foto.png")
+            assertThat(service.extractFilenameFromUrl("https://example.com/x")).isEmpty()
         }
 
         @Test
-        fun `getDownloadUrl detects image, raw and default`() {
-            assertThat(service.getDownloadUrl("p/a_1.pdf", null, "https://res.cloudinary.com/c/image/upload/v1/p"))
-                .isEqualTo("https://res.cloudinary.com/$cloudName/image/upload/fl_attachment/p/a_1.pdf?dl=a.pdf")
-            assertThat(service.getDownloadUrl("p/a.pdf", "Custom.pdf", "https://res.cloudinary.com/c/raw/upload/v1/p"))
-                .isEqualTo("https://res.cloudinary.com/$cloudName/raw/upload/fl_attachment/p/a.pdf?dl=Custom.pdf")
-            assertThat(service.getDownloadUrl("p/a.pdf")).contains("/raw/upload/")
+        fun `signedDeliveryUrl signs an authenticated image with the short signature`() {
+            val url = service.signedDeliveryUrl("https://res.cloudinary.com/c/image/authenticated/s--old--/v42/harmos/ann/foto.png")
+
+            assertThat(url).matches("https://res\\.cloudinary\\.com/$cloudName/image/authenticated/s--[A-Za-z0-9_-]{8}--/v42/harmos/ann/foto\\.png")
         }
 
         @Test
-        fun `getDirectUrl uses the resource type of the original URL`() {
-            assertThat(service.getDirectUrl("harmos/x", "https://res.cloudinary.com/c/image/upload/v1/harmos/x"))
-                .contains("/image/upload/").contains("harmos/x")
-            assertThat(service.getDirectUrl("harmos/x", "https://res.cloudinary.com/c/raw/upload/v1/harmos/x"))
-                .contains("/raw/upload/")
-            assertThat(service.getDirectUrl("harmos/x")).contains("/raw/upload/").startsWith("https://")
+        fun `signedDeliveryUrl signs a raw document without adding a format`() {
+            val url = service.signedDeliveryUrl("https://res.cloudinary.com/c/raw/authenticated/s--old--/v9/harmos/r/doc.pdf")
+
+            assertThat(url).matches("https://res\\.cloudinary\\.com/$cloudName/raw/authenticated/s--[A-Za-z0-9_-]{8}--/v9/harmos/r/doc\\.pdf")
         }
 
         @Test
-        fun `getTransformedImageUrl without dimensions returns the base URL`() {
-            val url = service.getTransformedImageUrl("harmos/x")
-            assertThat(url).contains(cloudName).doesNotContain("q_auto")
+        fun `signedDeliveryUrl returns empty for a foreign URL`() {
+            assertThat(service.signedDeliveryUrl("https://example.com/a.png")).isEmpty()
+        }
+
+        private fun query(url: String): Map<String, String> =
+            URI(url).rawQuery.split("&").associate { it.substringBefore("=") to java.net.URLDecoder.decode(it.substringAfter("="), "UTF-8") }
+
+        @Test
+        fun `expiringUrl builds a private download URL for a raw document that expires after the TTL`() {
+            val url = service.expiringUrl("https://res.cloudinary.com/c/raw/authenticated/s--x--/v9/harmos/r/doc_1.pdf")
+
+            assertThat(url).startsWith("https://api.cloudinary.com/v1_1/$cloudName/raw/download?")
+            val q = query(url)
+            assertThat(q["public_id"]).isEqualTo("harmos/r/doc_1.pdf")
+            assertThat(q["type"]).isEqualTo("authenticated")
+            assertThat(q["expires_at"]).isEqualTo((now.epochSecond + 600).toString())
+            assertThat(q).doesNotContainKey("format").doesNotContainKey("attachment").containsKey("signature")
         }
 
         @Test
-        fun `getTransformedImageUrl with width and height builds the transformation`() {
-            assertThat(service.getTransformedImageUrl("harmos/x", 100, 50, "fit"))
-                .isEqualTo("https://res.cloudinary.com/$cloudName/image/upload/q_auto,f_auto,c_fit,w_100,h_50/harmos/x")
-            assertThat(service.getTransformedImageUrl("harmos/x", width = 100)).endsWith("c_fill,w_100/harmos/x")
-            assertThat(service.getTransformedImageUrl("harmos/x", height = 70)).endsWith("c_fill,h_70/harmos/x")
+        fun `expiringUrl with attachment asks for a download`() {
+            val q = query(service.expiringUrl("https://res.cloudinary.com/c/raw/authenticated/s--x--/v9/harmos/r/doc.pdf", attachment = true))
+
+            assertThat(q["attachment"]).isEqualTo("true")
         }
 
         @Test
-        fun `getImageVariants returns the five sizes`() {
-            val variants = service.getImageVariants("harmos/x")
-            assertThat(variants.keys).containsExactlyInAnyOrder("thumbnail", "small", "medium", "large", "original")
-            assertThat(variants["thumbnail"]).contains("w_150,h_150")
-            assertThat(variants["large"]).contains("w_1200,h_900")
+        fun `expiringUrl passes the format for images`() {
+            val url = service.expiringUrl("https://res.cloudinary.com/c/image/authenticated/s--x--/v1/harmos/ann/foto.png")
+
+            assertThat(url).contains("/image/download?")
+            assertThat(query(url)["public_id"]).isEqualTo("harmos/ann/foto")
+            assertThat(query(url)["format"]).isEqualTo("png")
         }
 
         @Test
-        fun `getSignedUrl and getSignedDownloadUrl build signed URLs`() {
-            val signed = service.getSignedUrl("harmos/x")
-            assertThat(signed).startsWith("https://").contains("/raw/upload/").contains("/s--")
-            assertThat(service.getSignedDownloadUrl("harmos/x", "f.pdf", "image"))
-                .contains("/image/upload/").endsWith("?fl_attachment=f.pdf")
+        fun `expiringUrl uses the configured TTL`() {
+            val shortLived = CloudinaryService(cloudName, "k", "s", downloadTtlSeconds = 60)
+            shortLived.clock = Clock.fixed(now, ZoneOffset.UTC)
+
+            val q = query(shortLived.expiringUrl("https://res.cloudinary.com/c/raw/authenticated/s--x--/v9/harmos/r/doc.pdf"))
+
+            assertThat(q["expires_at"]).isEqualTo((now.epochSecond + 60).toString())
         }
 
         @Test
-        fun `getDocumentPreviewUrl and thumbnail use the requested page`() {
-            assertThat(service.getDocumentPreviewUrl("p", "https://res.cloudinary.com/c/image/upload/v1/p", 3))
-                .isEqualTo("https://res.cloudinary.com/$cloudName/image/upload/f_jpg,pg_3,w_800,h_600,c_fit/p")
-            assertThat(service.getDocumentThumbnail("p", "https://res.cloudinary.com/c/raw/upload/v1/p", 2))
-                .isEqualTo("https://res.cloudinary.com/$cloudName/raw/upload/f_jpg,pg_2,w_200,h_150,c_fit/p")
-            assertThat(service.getDocumentPreviewUrl("p")).contains("/raw/upload/f_jpg,pg_1")
-            assertThat(service.getDocumentThumbnail("p", "https://res.cloudinary.com/c/image/upload/p")).contains("/image/upload/")
-        }
-
-        @Test
-        fun `getDocumentPages returns one entry per page`() {
-            val pages = service.getDocumentPages("p", null, 3)
-            assertThat(pages).hasSize(3)
-            assertThat(pages.map { it["page"] }).containsExactly(1, 2, 3)
-            assertThat(pages[1]["preview_url"] as String).contains("pg_2")
-            assertThat(pages[2]["thumbnail_url"] as String).contains("pg_3,w_200")
+        fun `expiringUrl never falls back to the stored URL`() {
+            assertThat(service.expiringUrl("https://example.com/doc.pdf")).isEmpty()
+            assertThat(service.expiringUrl("")).isEmpty()
         }
 
         @Test
