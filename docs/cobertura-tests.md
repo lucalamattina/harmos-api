@@ -39,6 +39,8 @@ PatientService / AppUserService / SpecialtyService ~30% → 100%.
 
 ## Bugs encontrados
 
+Cada bug tiene su archivo, con prioridad y plan de arreglo, en [`docs/bugs/`](bugs/README.md).
+
 Los marcados con *(test)* tienen un test que fija el comportamiento actual con "(bug conocido)" en el nombre: cuando se arreglen, ese test va a fallar y hay que actualizarlo.
 
 1. **Faltan los defaults de Kotlin al recibir JSON** *(test)*. El proyecto no tiene `jackson-module-kotlin`, así que los valores por defecto de los DTOs se ignoran. `POST /announcements` sin `"specialties"` responde 500 (aunque el campo es opcional), y lo mismo `POST /patients` sin `"status"`. Arreglo: agregar `com.fasterxml.jackson.module:jackson-module-kotlin`.
