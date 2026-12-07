@@ -6,6 +6,7 @@ plugins {
 	kotlin("jvm") version "1.6.21"
 	kotlin("plugin.spring") version "1.6.21"
 	id("application")
+	jacoco
 }
 
 group = "ar.edu.itba"
@@ -50,6 +51,30 @@ tasks.withType<KotlinCompile> {
 
 tasks.withType<Test> {
 	useJUnitPlatform()
+	finalizedBy(tasks.jacocoTestReport)
+}
+
+jacoco {
+	toolVersion = "0.8.11"
+}
+
+tasks.jacocoTestReport {
+	dependsOn(tasks.test)
+	reports {
+		html.required.set(true)
+		csv.required.set(true)
+		xml.required.set(false)
+	}
+	classDirectories.setFrom(
+		files(classDirectories.files.map {
+			fileTree(it) {
+				exclude(
+					"ar/edu/itba/harmos/dtos/**",
+					"ar/edu/itba/harmos/HarmosApplication*",
+				)
+			}
+		})
+	)
 }
 
 application {

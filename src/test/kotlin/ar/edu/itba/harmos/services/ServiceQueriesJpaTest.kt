@@ -1,0 +1,235 @@
+package ar.edu.itba.harmos.services
+
+import ar.edu.itba.harmos.dtos.requests.EditAppUserRequest
+import ar.edu.itba.harmos.models.Announcement
+import ar.edu.itba.harmos.models.AppUser
+import ar.edu.itba.harmos.models.Patient
+import ar.edu.itba.harmos.models.PatientStatus
+import ar.edu.itba.harmos.models.Report
+import ar.edu.itba.harmos.models.Role
+import ar.edu.itba.harmos.models.Specialty
+import ar.edu.itba.harmos.persistence.AnnouncementRepository
+import ar.edu.itba.harmos.persistence.AppUserRepository
+import ar.edu.itba.harmos.persistence.PasswordResetTokenRepository
+import ar.edu.itba.harmos.persistence.PatientRepository
+import ar.edu.itba.harmos.persistence.ReportRepository
+import ar.edu.itba.harmos.persistence.RoleRepository
+import ar.edu.itba.harmos.persistence.SpecialtyRepository
+import org.assertj.core.api.Assertions.assertThat
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.mockito.Mockito.mock
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest
+import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager
+import org.springframework.boot.test.mock.mockito.MockBean
+import org.springframework.data.domain.PageRequest
+import org.springframework.data.domain.Sort
+import org.springframework.mail.javamail.JavaMailSender
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
+import java.time.LocalDateTime
+
+@DataJpaTest
+class ServiceQueriesJpaTest {
+    @MockBean private lateinit var javaMailSender: JavaMailSender
+
+    @Autowired private lateinit var em: TestEntityManager
+    @Autowired private lateinit var reportRepository: ReportRepository
+    @Autowired private lateinit var patientRepository: PatientRepository
+    @Autowired private lateinit var appUserRepository: AppUserRepository
+    @Autowired private lateinit var specialtyRepository: SpecialtyRepository
+    @Autowired private lateinit var announcementRepository: AnnouncementRepository
+    @Autowired private lateinit var roleRepository: RoleRepository
+    @Autowired private lateinit var passwordResetTokenRepository: PasswordResetTokenRepository
+
+    private lateinit var reportService: ReportService
+    private lateinit var patientService: PatientService
+    private lateinit var specialtyService: SpecialtyService
+    private lateinit var appUserService: AppUserService
+
+    private lateinit var kine: Specialty
+    private lateinit var fono: Specialty
+    private lateinit var doctorRole: Role
+    private lateinit var ana: AppUser
+    private lateinit var bruno: AppUser
+    private lateinit var carla: AppUser
+    private lateinit var juan: Patient
+    private lateinit var maria: Patient
+    private lateinit var r1: Report
+    private lateinit var r2: Report
+    private lateinit var r3: Report
+
+    @BeforeEach
+    fun setUp() {
+        specialtyService = SpecialtyService(specialtyRepository, appUserRepository, announcementRepository)
+        patientService = PatientService(patientRepository, appUserRepository)
+        reportService = ReportService(
+            reportRepository, patientService, specialtyService,
+            mock(CloudinaryService::class.java), mock(NotificationService::class.java), mock(AsyncNotificationService::class.java)
+        )
+        appUserService = AppUserService(
+            appUserRepository, roleRepository, BCryptPasswordEncoder(), specialtyService,
+            passwordResetTokenRepository, mock(EmailService::class.java), "http://front"
+        )
+
+        kine = em.persist(Specialty("Kinesiología Test"))
+        fono = em.persist(Specialty("Fonoaudiología Test"))
+        doctorRole = em.persist(Role("DOCTOR_TEST"))
+        ana = em.persist(AppUser("ana@t.com", "x", "Ana", "Gómez", "1", kine, mutableSetOf(doctorRole)))
+        bruno = em.persist(AppUser("bruno@t.com", "x", "Bruno", "Díaz", "2", fono, mutableSetOf(doctorRole)))
+        carla = em.persist(AppUser("carla@t.com", "x", "Carla", "Ruiz", "3", kine, mutableSetOf(doctorRole)))
+        juan = em.persist(Patient("Juan", "Pérez", "9", PatientStatus.ACTIVE, mutableListOf(ana, bruno), emptyList()))
+        maria = em.persist(Patient("María", "López", "8", PatientStatus.PENDING, mutableListOf(carla), emptyList()))
+
+        r1 = em.persist(Report("Evaluación inicial", juan, ana, kine, "u1", LocalDateTime.of(2026, 1, 1, 0, 0)))
+        r2 = em.persist(Report("control de evolución", juan, bruno, fono, "u2", LocalDateTime.of(2026, 2, 1, 0, 0)))
+        r3 = em.persist(Report("Alta", maria, carla, kine, "u3", LocalDateTime.of(2026, 3, 1, 0, 0)))
+        em.flush()
+        em.clear()
+    }
+
+    @Test
+    fun `admin without filters sees every report sorted by date desc`() {
+        val page = reportService.getAllReportsPaginated(size = 50)
+        val ids = page.content.map { it.id }
+        assertThat(ids).containsSubsequence(r3.id, r2.id, r1.id)
+    }
+
+    @Test
+    fun `filters by case-insensitive title, patient, specialty and doctor`() {
+        assertThat(reportService.getAllReportsPaginated(title = "  EVOLUCIÓN ").content.map { it.id }).containsExactly(r2.id)
+        assertThat(reportService.getAllReportsPaginated(patientId = juan.id).content.map { it.id }).containsExactlyInAnyOrder(r1.id, r2.id)
+        assertThat(reportService.getAllReportsPaginated(specialtyId = kine.id).content.map { it.id }).containsExactlyInAnyOrder(r1.id, r3.id)
+        assertThat(reportService.getAllReportsPaginated(doctorId = carla.id).content.map { it.id }).containsExactly(r3.id)
+        assertThat(
+            reportService.getAllReportsPaginated(patientId = juan.id, specialtyId = kine.id, doctorId = ana.id).content.map { it.id }
+        ).containsExactly(r1.id)
+    }
+
+    @Test
+    fun `sorting by title ignores case`() {
+        val titles = reportService.getAllReportsPaginated(patientId = juan.id, sortBy = "title", sortDirection = "ASC").content.map { it.title }
+        assertThat(titles).containsExactly("control de evolución", "Evaluación inicial")
+    }
+
+    @Test
+    fun `doctor sees reports of their patients even when written by someone else`() {
+        val forAna = reportService.getReportsForDoctorPaginated(ana, size = 50).content.map { it.id }
+        assertThat(forAna).containsExactlyInAnyOrder(r1.id, r2.id)
+    }
+
+    @Test
+    fun `doctor does not see reports of patients they are not assigned to`() {
+        val forCarla = reportService.getReportsForDoctorPaginated(carla, size = 50).content.map { it.id }
+        assertThat(forCarla).containsExactly(r3.id)
+        assertThat(reportService.getReportsForDoctorPaginated(carla, patientId = juan.id).content).isEmpty()
+    }
+
+    @Test
+    fun `doctor scope combines with the filters`() {
+        val page = reportService.getReportsForDoctorPaginated(
+            bruno, patientId = juan.id, specialtyId = fono.id, doctorId = bruno.id, title = "control"
+        )
+        assertThat(page.content.map { it.id }).containsExactly(r2.id)
+    }
+
+    private fun patients(name: String? = null, doctor: String? = null, specialty: String? = null, status: PatientStatus? = null, doctorId: Long? = null) =
+        patientService.getPatients(name, doctor, specialty, status, doctorId, PageRequest.of(0, 50)).content
+            .map { it.id }.filter { it == juan.id || it == maria.id }
+
+    @Test
+    fun `getPatients filters by a multi-part name`() {
+        assertThat(patients(name = "juan pér")).containsExactly(juan.id)
+        assertThat(patients(name = "LÓPEZ")).containsExactly(maria.id)
+        assertThat(patients(name = "juan lópez")).isEmpty()
+        assertThat(patients(name = "   ")).containsExactlyInAnyOrder(juan.id, maria.id)
+    }
+
+    @Test
+    fun `getPatients filters by doctor name without duplicating patients`() {
+        assertThat(patients(doctor = "ana gómez")).containsExactly(juan.id)
+        assertThat(patients(doctor = "a")).containsExactlyInAnyOrder(juan.id, maria.id)
+    }
+
+    @Test
+    fun `getPatients filters by doctor specialty, doctorId and status`() {
+        assertThat(patients(specialty = fono.name)).containsExactly(juan.id)
+        assertThat(patients(specialty = kine.name)).containsExactlyInAnyOrder(juan.id, maria.id)
+        assertThat(patients(doctorId = carla.id)).containsExactly(maria.id)
+        assertThat(patients(status = PatientStatus.PENDING)).containsExactly(maria.id)
+        assertThat(patients(status = PatientStatus.ACTIVE, doctorId = carla.id)).isEmpty()
+    }
+
+    private fun users(email: String? = null, name: String? = null, specialties: List<String>? = null) =
+        appUserService.findAppUsersByEmailAndSpecialties(email, name, specialties, 0, 50).content
+            .map { it.email }.filter { it.endsWith("@t.com") }
+
+    @Test
+    fun `searches users by email, name and specialties`() {
+        assertThat(users(email = "BRUNO")).containsExactly("bruno@t.com")
+        assertThat(users(name = "carla ruiz")).containsExactly("carla@t.com")
+        assertThat(users(specialties = listOf(kine.name))).containsExactlyInAnyOrder("ana@t.com", "carla@t.com")
+        assertThat(users(specialties = emptyList())).hasSize(3)
+        assertThat(users()).containsExactly("bruno@t.com", "ana@t.com", "carla@t.com")
+    }
+
+    @Test
+    fun `findUsersBySpecialties returns users with those specialties`() {
+        val emails = appUserService.findUsersBySpecialties(listOf(fono), 0, 10).map { it.email }
+        assertThat(emails).containsExactly("bruno@t.com")
+    }
+
+    @Test
+    fun `getRoleNamesByEmail initializes the roles`() {
+        assertThat(appUserService.getRoleNamesByEmail("ANA@t.com")).containsExactly("DOCTOR_TEST")
+        assertThat(appUserService.getRoleNamesByEmail("nadie@t.com")).isNull()
+    }
+
+    @Test
+    fun `updateUser with an unknown specialty still persists the name`() {
+        val result = appUserService.updateUser(ana.id, EditAppUserRequest("Anita", null, null, specialty = "No existe"))
+        assertThat(result).isNull()
+
+        em.flush()
+        em.clear()
+        assertThat(appUserRepository.findById(ana.id).get().firstName).isEqualTo("Anita")
+    }
+
+    @Test
+    fun `deleting a specialty removes it from users and announcements`() {
+        val musico = em.persist(Specialty("Musicoterapia Test"))
+        val dario = em.persist(AppUser("dario@t.com", "x", "Darío", "Paz", "4", musico, mutableSetOf(doctorRole)))
+        val announcement = em.persist(Announcement("A", "c", LocalDateTime.now(), mutableSetOf(musico, fono), bruno))
+        em.flush()
+        em.clear()
+
+        assertThat(specialtyService.deletePatientById(musico.id)).isTrue
+        em.flush()
+        em.clear()
+
+        assertThat(specialtyRepository.findById(musico.id)).isEmpty
+        assertThat(appUserRepository.findById(dario.id).get().specialty).isNull()
+        assertThat(appUserRepository.findById(bruno.id).get().specialty!!.id).isEqualTo(fono.id)
+        assertThat(announcementRepository.findById(announcement.id).get().specialties.map { it.name })
+            .containsExactly(fono.name)
+        assertThat(specialtyService.deletePatientById(musico.id)).isFalse
+    }
+
+    @Test
+    fun `deleting a specialty with reports fails on referential integrity`() {
+        org.assertj.core.api.Assertions.assertThatThrownBy {
+            specialtyService.deletePatientById(kine.id)
+            em.flush()
+        }.isInstanceOf(javax.persistence.PersistenceException::class.java)
+    }
+
+    @Test
+    fun `findBySpecialtiesIn returns announcements with any of the specialties`() {
+        val a1 = em.persist(Announcement("A1", "c", LocalDateTime.now(), mutableSetOf(kine), ana))
+        val a2 = em.persist(Announcement("A2", "c", LocalDateTime.now(), mutableSetOf(fono, kine), bruno))
+        em.flush()
+
+        val page = announcementRepository.findBySpecialtiesIn(listOf(fono.name), PageRequest.of(0, 10, Sort.by("date")))
+        assertThat(page.content.map { it.id }).containsExactly(a2.id).doesNotContain(a1.id)
+    }
+}
