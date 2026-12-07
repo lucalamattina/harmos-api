@@ -220,7 +220,7 @@ class ReportService(
                 if (report.fileUrl.isNotBlank()) {
                     try {
                         logger.info("Attempting to delete old report file: {}", report.fileUrl)
-                        val deleted = cloudinaryService.deleteFileEnhanced(report.fileUrl, "raw")
+                        val deleted = cloudinaryService.deleteByUrl(report.fileUrl)
                         if (!deleted) {
                             logger.warn("Failed to delete old report file from Cloudinary: {}", report.fileUrl)
                         } else {
@@ -280,7 +280,7 @@ class ReportService(
             // Eliminar archivo de Cloudinary usando método mejorado
             try {
                 logger.info("Attempting to delete report file: {}", report.fileUrl)
-                val deleted = cloudinaryService.deleteFileEnhanced(report.fileUrl, "raw")
+                val deleted = cloudinaryService.deleteByUrl(report.fileUrl)
                 if (!deleted) {
                     logger.warn("Failed to delete report file from Cloudinary: {}", report.fileUrl)
                 } else {

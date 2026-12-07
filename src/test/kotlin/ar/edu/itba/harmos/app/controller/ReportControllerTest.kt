@@ -278,8 +278,8 @@ class ReportControllerTest {
         // Stubs needed by ReportResponse.singleFromModel
         doReturn("reports/report").`when`(cloudinaryService).extractPublicId(anyString())
         doReturn("report.pdf").`when`(cloudinaryService).extractFilenameFromUrl(anyString())
-        doReturn("http://cloudinary.example.com/reports/report.pdf?download=1")
-            .`when`(cloudinaryService).getDownloadUrl(anyString(), anyString(), anyString())
+        doReturn("https://api.cloudinary.com/v1_1/c/raw/download?expires_at=1")
+            .`when`(cloudinaryService).expiringUrl(anyString(), org.mockito.Mockito.anyBoolean())
 
         mockMvc.perform(
             multipart("/reports")
@@ -291,5 +291,7 @@ class ReportControllerTest {
             .andExpect(status().isCreated)
             .andExpect(jsonPath("$.id").value(report.id))
             .andExpect(jsonPath("$.title").value(report.title))
+            .andExpect(jsonPath("$.file.url").value("https://api.cloudinary.com/v1_1/c/raw/download?expires_at=1"))
+            .andExpect(jsonPath("$.file.downloadUrl").value("https://api.cloudinary.com/v1_1/c/raw/download?expires_at=1"))
     }
 }

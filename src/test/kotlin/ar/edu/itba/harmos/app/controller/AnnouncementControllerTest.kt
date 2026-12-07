@@ -142,30 +142,45 @@ class AnnouncementControllerTest {
         }
 
         @Test
-        fun `getAnnouncementFiles builds variants and previews only for documents`() {
-            announcement(
-                images = mutableListOf("https://res.cloudinary.com/c/image/upload/v1/harmos/announcements/foto.png"),
-                files = mutableListOf(
-                    "https://res.cloudinary.com/c/raw/upload/v1/harmos/announcements/plan_1.pdf",
-                    "https://res.cloudinary.com/c/raw/upload/v1/harmos/announcements/notas_2.zip"
-                )
-            )
-            `when`(cloudinaryService.extractFilenameFromUrl(anyString())).thenAnswer {
-                if ((it.arguments[0] as String).endsWith(".pdf")) "plan.pdf" else "notas.zip"
-            }
+        fun `getAnnouncementFiles returns signed image URLs and expiring file URLs, never the stored ones`() {
+            val image = "https://res.cloudinary.com/c/image/authenticated/s--a--/v1/harmos/announcements/foto.png"
+            val pdf = "https://res.cloudinary.com/c/raw/authenticated/s--b--/v1/harmos/announcements/plan_1.pdf"
+            announcement(images = mutableListOf(image), files = mutableListOf(pdf))
+            `when`(cloudinaryService.signedDeliveryUrl(image)).thenReturn("signed-image")
+            `when`(cloudinaryService.extractPublicId(image)).thenReturn("harmos/announcements/foto")
+            `when`(cloudinaryService.extractPublicId(pdf)).thenReturn("harmos/announcements/plan_1.pdf")
+            `when`(cloudinaryService.extractFilenameFromUrl(pdf)).thenReturn("plan.pdf")
             `when`(cloudinaryService.getDocumentType("plan.pdf")).thenReturn("pdf")
-            `when`(cloudinaryService.getDocumentType("notas.zip")).thenReturn("document")
-            `when`(cloudinaryService.extractPublicId(anyString())).thenReturn("pid")
-            `when`(cloudinaryService.getDocumentPreviewUrl(anyString(), anyString(), org.mockito.Mockito.anyInt())).thenReturn("preview")
+            `when`(cloudinaryService.resourceTypeOf(pdf)).thenReturn("raw")
+            `when`(cloudinaryService.expiringUrl(pdf, false)).thenReturn("expiring-inline")
+            `when`(cloudinaryService.expiringUrl(pdf, true)).thenReturn("expiring-attachment")
 
             mockMvc.perform(get("/announcements/5/files"))
                 .andExpect(status().isOk)
-                .andExpect(jsonPath("$.total").value(3))
+                .andExpect(jsonPath("$.total").value(2))
                 .andExpect(jsonPath("$.images", hasSize<Any>(1)))
+                .andExpect(jsonPath("$.images[0].url").value("signed-image"))
+                .andExpect(jsonPath("$.images[0].public_id").value("harmos/announcements/foto"))
+                .andExpect(jsonPath("$.files[0].url").value("expiring-inline"))
+                .andExpect(jsonPath("$.files[0].direct_url").value("expiring-inline"))
+                .andExpect(jsonPath("$.files[0].download_url").value("expiring-attachment"))
+                .andExpect(jsonPath("$.files[0].filename").value("plan.pdf"))
                 .andExpect(jsonPath("$.files[0].document_type").value("pdf"))
                 .andExpect(jsonPath("$.files[0].resource_type").value("raw"))
-                .andExpect(jsonPath("$.files[0].preview_url").value("preview"))
-                .andExpect(jsonPath("$.files[1].preview_url").doesNotExist())
+                .andExpect(jsonPath("$.files[0].preview_url").doesNotExist())
+                .andExpect(jsonPath("$.files[0].signed_url").doesNotExist())
+        }
+
+        @Test
+        fun `getById maps images to signed URLs and files to expiring URLs`() {
+            announcement(images = mutableListOf("stored-image"), files = mutableListOf("stored-file"))
+            `when`(cloudinaryService.signedDeliveryUrl("stored-image")).thenReturn("signed-image")
+            `when`(cloudinaryService.expiringUrl("stored-file", false)).thenReturn("expiring-file")
+
+            mockMvc.perform(get("/announcements/5"))
+                .andExpect(status().isOk)
+                .andExpect(jsonPath("$.images[0]").value("signed-image"))
+                .andExpect(jsonPath("$.files[0]").value("expiring-file"))
         }
 
         @Test
@@ -277,11 +292,15 @@ class AnnouncementControllerTest {
             Fixtures.authenticateAs(admin)
             `when`(cloudinaryService.uploadImage(mAny(), anyString())).thenReturn("https://cdn/img.png")
             `when`(cloudinaryService.uploadDocument(mAny(), anyString())).thenReturn("https://cdn/plan.pdf")
+            `when`(cloudinaryService.signedDeliveryUrl("https://cdn/img.png")).thenReturn("signed-image")
+            `when`(cloudinaryService.expiringUrl("https://cdn/plan.pdf", true)).thenReturn("expiring-attachment")
 
             mockMvc.perform(multipart("/announcements/5/files").file(png()).file(pdf()))
                 .andExpect(status().isOk)
                 .andExpect(jsonPath("$.uploaded").value(2))
+                .andExpect(jsonPath("$.images[0].url").value("signed-image"))
                 .andExpect(jsonPath("$.files[0].filename").value("plan.pdf"))
+                .andExpect(jsonPath("$.files[0].download_url").value("expiring-attachment"))
                 .andExpect(jsonPath("$.errors").doesNotExist())
 
             org.assertj.core.api.Assertions.assertThat(a.images).containsExactly("https://cdn/img.png")
@@ -348,10 +367,18 @@ class AnnouncementControllerTest {
                 .andExpect(status().isInternalServerError)
         }
 
-        private fun deleteFile(type: String, url: String = "https://cdn/img.png") =
+        private val storedImage = "https://res.cloudinary.com/c/image/authenticated/s--a--/v1/harmos/announcements/foto.png"
+        private val storedPdf = "https://res.cloudinary.com/c/raw/authenticated/s--b--/v1/harmos/announcements/plan.pdf"
+
+        private fun stubPublicIds() {
+            `when`(cloudinaryService.extractPublicId(storedImage)).thenReturn("harmos/announcements/foto")
+            `when`(cloudinaryService.extractPublicId(storedPdf)).thenReturn("harmos/announcements/plan.pdf")
+        }
+
+        private fun deleteFile(type: String, publicId: String = "harmos/announcements/foto") =
             mockMvc.perform(
                 org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request(HttpMethod.DELETE, "/announcements/5/files")
-                    .param("fileUrl", url).param("type", type)
+                    .param("publicId", publicId).param("type", type)
             )
 
         @Test
@@ -363,9 +390,10 @@ class AnnouncementControllerTest {
 
         @Test
         fun `deleteFile removes the image from Cloudinary and the announcement`() {
-            val a = announcement(images = mutableListOf("https://cdn/img.png"))
+            val a = announcement(images = mutableListOf(storedImage))
+            stubPublicIds()
             Fixtures.authenticateAs(admin)
-            `when`(cloudinaryService.deleteFileEnhanced("https://cdn/img.png", "image")).thenReturn(true)
+            `when`(cloudinaryService.deleteByUrl(storedImage)).thenReturn(true)
 
             deleteFile("image").andExpect(status().isOk)
 
@@ -374,18 +402,32 @@ class AnnouncementControllerTest {
         }
 
         @Test
-        fun `deleteFile removes a document as raw`() {
-            val a = announcement(files = mutableListOf("https://cdn/plan.pdf"))
+        fun `deleteFile removes a document by its public_id`() {
+            val a = announcement(files = mutableListOf(storedPdf))
+            stubPublicIds()
             Fixtures.authenticateAs(admin)
-            `when`(cloudinaryService.deleteFileEnhanced("https://cdn/plan.pdf", "raw")).thenReturn(true)
+            `when`(cloudinaryService.deleteByUrl(storedPdf)).thenReturn(true)
 
-            deleteFile("file", "https://cdn/plan.pdf").andExpect(status().isOk)
+            deleteFile("file", "harmos/announcements/plan.pdf").andExpect(status().isOk)
             org.assertj.core.api.Assertions.assertThat(a.files).isEmpty()
         }
 
         @Test
+        fun `deleteFile returns 404 without touching Cloudinary when the asset is not in the announcement`() {
+            announcement(images = mutableListOf(storedImage))
+            stubPublicIds()
+            Fixtures.authenticateAs(admin)
+
+            deleteFile("image", "harmos/otro/anuncio").andExpect(status().isNotFound)
+
+            verify(cloudinaryService, never()).deleteByUrl(anyString())
+            verify(announcementService, never()).updateAnnouncementFiles(mAny())
+        }
+
+        @Test
         fun `deleteFile returns 404 when Cloudinary could not delete it`() {
-            announcement(images = mutableListOf("https://cdn/img.png"))
+            announcement(images = mutableListOf(storedImage))
+            stubPublicIds()
             Fixtures.authenticateAs(admin)
 
             deleteFile("image").andExpect(status().isNotFound)
@@ -393,22 +435,23 @@ class AnnouncementControllerTest {
         }
 
         @Test
-        fun `deleteFile with an invalid type deletes from Cloudinary before returning 400`() {
-            announcement(files = mutableListOf("https://cdn/plan.pdf"))
+        fun `deleteFile with an invalid type returns 400 without touching Cloudinary`() {
+            announcement(files = mutableListOf(storedPdf))
+            stubPublicIds()
             Fixtures.authenticateAs(admin)
-            `when`(cloudinaryService.deleteFileEnhanced("https://cdn/plan.pdf", "raw")).thenReturn(true)
 
-            deleteFile("video", "https://cdn/plan.pdf").andExpect(status().isBadRequest)
+            deleteFile("video", "harmos/announcements/plan.pdf").andExpect(status().isBadRequest)
 
-            verify(cloudinaryService).deleteFileEnhanced("https://cdn/plan.pdf", "raw")
+            verify(cloudinaryService, never()).deleteByUrl(anyString())
             verify(announcementService, never()).updateAnnouncementFiles(mAny())
         }
 
         @Test
         fun `deleteFile returns 500 when Cloudinary throws`() {
-            announcement()
+            announcement(images = mutableListOf(storedImage))
+            stubPublicIds()
             Fixtures.authenticateAs(admin)
-            `when`(cloudinaryService.deleteFileEnhanced(anyString(), anyString())).thenThrow(RuntimeException("x"))
+            `when`(cloudinaryService.deleteByUrl(anyString())).thenThrow(RuntimeException("x"))
 
             deleteFile("image").andExpect(status().isInternalServerError)
         }

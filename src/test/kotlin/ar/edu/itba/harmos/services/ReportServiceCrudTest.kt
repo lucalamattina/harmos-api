@@ -226,12 +226,12 @@ class ReportServiceCrudTest {
         fun `new pdf file is uploaded as a document and the old one is deleted`() {
             val pdf = MockMultipartFile("file", "nuevo.pdf", "application/pdf", ByteArray(10))
             `when`(cloudinaryService.uploadDocument(mAny(), anyString())).thenReturn("https://cdn/nuevo.pdf")
-            `when`(cloudinaryService.deleteFileEnhanced(existing.fileUrl, "raw")).thenReturn(true)
+            `when`(cloudinaryService.deleteByUrl(existing.fileUrl)).thenReturn(true)
 
             val updated = service.updateReport(50L, EditReportRequest(), author, pdf)!!
 
             assertThat(updated.fileUrl).isEqualTo("https://cdn/nuevo.pdf")
-            verify(cloudinaryService).deleteFileEnhanced(existing.fileUrl, "raw")
+            verify(cloudinaryService).deleteByUrl(existing.fileUrl)
             verify(cloudinaryService, never()).uploadImage(mAny(), anyString())
         }
 
@@ -239,7 +239,7 @@ class ReportServiceCrudTest {
         fun `new png file is uploaded as an image even if deleting the old one fails`() {
             val png = MockMultipartFile("file", "foto.png", "image/png", ByteArray(10))
             `when`(cloudinaryService.uploadImage(mAny(), anyString())).thenReturn("https://cdn/foto.png")
-            `when`(cloudinaryService.deleteFileEnhanced(anyString(), anyString())).thenReturn(false)
+            `when`(cloudinaryService.deleteByUrl(anyString())).thenReturn(false)
 
             assertThat(service.updateReport(50L, EditReportRequest(), author, png)!!.fileUrl).isEqualTo("https://cdn/foto.png")
         }
@@ -248,7 +248,7 @@ class ReportServiceCrudTest {
         fun `an exception deleting the old file does not prevent the replacement`() {
             val png = MockMultipartFile("file", "foto.jpg", "image/jpeg", ByteArray(10))
             `when`(cloudinaryService.uploadImage(mAny(), anyString())).thenReturn("https://cdn/foto.jpg")
-            `when`(cloudinaryService.deleteFileEnhanced(anyString(), anyString())).thenThrow(RuntimeException("x"))
+            `when`(cloudinaryService.deleteByUrl(anyString())).thenThrow(RuntimeException("x"))
 
             assertThat(service.updateReport(50L, EditReportRequest(), author, png)!!.fileUrl).isEqualTo("https://cdn/foto.jpg")
         }
@@ -285,7 +285,7 @@ class ReportServiceCrudTest {
         fun `deletes the file and the report`() {
             val r = Fixtures.report(50, author, patient)
             `when`(reportRepository.findById(50L)).thenReturn(Optional.of(r))
-            `when`(cloudinaryService.deleteFileEnhanced(r.fileUrl, "raw")).thenReturn(true)
+            `when`(cloudinaryService.deleteByUrl(r.fileUrl)).thenReturn(true)
 
             assertThat(service.deleteReport(50L, author)).isTrue
             verify(reportRepository).deleteById(50L)
@@ -295,10 +295,10 @@ class ReportServiceCrudTest {
         fun `deletes the report even if Cloudinary fails`() {
             val r = Fixtures.report(50, author, patient)
             `when`(reportRepository.findById(50L)).thenReturn(Optional.of(r))
-            `when`(cloudinaryService.deleteFileEnhanced(anyString(), anyString())).thenReturn(false)
+            `when`(cloudinaryService.deleteByUrl(anyString())).thenReturn(false)
             assertThat(service.deleteReport(50L, author)).isTrue
 
-            `when`(cloudinaryService.deleteFileEnhanced(anyString(), anyString())).thenThrow(RuntimeException("x"))
+            `when`(cloudinaryService.deleteByUrl(anyString())).thenThrow(RuntimeException("x"))
             assertThat(service.deleteReport(50L, author)).isTrue
         }
 

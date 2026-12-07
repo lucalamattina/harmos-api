@@ -22,15 +22,11 @@ data class ReportResponse(
 
     companion object {
         fun singleFromModel(report: Report, cloudinaryService: CloudinaryService): ReportResponse {
-            val publicId = cloudinaryService.extractPublicId(report.fileUrl)
-            val originalFilename = cloudinaryService.extractFilenameFromUrl(report.fileUrl)
-            val downloadUrl = cloudinaryService.getDownloadUrl(publicId, originalFilename, report.fileUrl)
-            
             val fileInfo = FileInfo(
-                url = report.fileUrl,
-                downloadUrl = downloadUrl,
-                filename = originalFilename,
-                publicId = publicId
+                url = cloudinaryService.expiringUrl(report.fileUrl),
+                downloadUrl = cloudinaryService.expiringUrl(report.fileUrl, attachment = true),
+                filename = cloudinaryService.extractFilenameFromUrl(report.fileUrl),
+                publicId = cloudinaryService.extractPublicId(report.fileUrl)
             )
 
             return ReportResponse(

@@ -106,7 +106,7 @@ class AnnouncementService(
             announcement.images.forEach { imageUrl ->
                 try {
                     logger.debug("Attempting to delete image: $imageUrl")
-                    val deleted = cloudinaryService.deleteFileEnhanced(imageUrl, "image")
+                    val deleted = cloudinaryService.deleteByUrl(imageUrl)
                     logger.debug("Image deletion result: $deleted")
                     if (!deleted) {
                         logger.warn("Failed to delete image from Cloudinary: $imageUrl")
@@ -120,7 +120,7 @@ class AnnouncementService(
             announcement.files.forEach { fileUrl ->
                 try {
                     logger.debug("Attempting to delete file: $fileUrl")
-                    val deleted = cloudinaryService.deleteFileEnhanced(fileUrl, "raw")
+                    val deleted = cloudinaryService.deleteByUrl(fileUrl)
                     logger.debug("File deletion result: $deleted")
                     if (!deleted) {
                         logger.warn("Failed to delete file from Cloudinary: $fileUrl")

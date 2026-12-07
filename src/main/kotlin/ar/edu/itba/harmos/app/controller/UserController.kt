@@ -12,6 +12,7 @@ import ar.edu.itba.harmos.models.AppUser
 import ar.edu.itba.harmos.security.annotations.CurrentUser
 import ar.edu.itba.harmos.services.AnnouncementService
 import ar.edu.itba.harmos.services.AppUserService
+import ar.edu.itba.harmos.services.CloudinaryService
 import ar.edu.itba.harmos.services.ScheduleService
 import ar.edu.itba.harmos.services.SpecialtyService
 import ar.edu.itba.harmos.persistence.PasswordResetTokenRepository
@@ -31,7 +32,8 @@ class UserController(
     private val announcementService: AnnouncementService,
     private val scheduleService: ScheduleService,
     private val specialtyService: SpecialtyService,
-    private val passwordResetTokenRepository: PasswordResetTokenRepository
+    private val passwordResetTokenRepository: PasswordResetTokenRepository,
+    private val cloudinaryService: CloudinaryService
 ) {
 
     private val logger = LoggerFactory.getLogger(UserController::class.java)
@@ -81,7 +83,7 @@ class UserController(
     fun findAnnouncementsById(@PathVariable id: Long, @RequestParam page: Int, @RequestParam offset: Int): ResponseEntity<Any> {
         val appUser = appUserService.getAppUserById(id) ?: return ResponseEntity(HttpStatus.BAD_REQUEST)
         val announcements = announcementService.searchAnnouncementsByCreatedByAndPage(appUser, page, offset)
-        return ResponseEntity(AnnouncementResponse.listFromModel(announcements), HttpStatus.OK)
+        return ResponseEntity(AnnouncementResponse.listFromModel(announcements, cloudinaryService), HttpStatus.OK)
     }
 
     @GetMapping("/{id}/schedules")
