@@ -4,9 +4,8 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 
 class EmailTemplateTest {
-
     @Test
-    fun `passwordReset incluye el link en boton y texto y es HTML`() {
+    fun `passwordReset includes the link in the button and text and is HTML`() {
         val t = EmailTemplate.passwordReset("https://app/reset?token=t1")
         assertThat(t.isHtml).isTrue
         assertThat(t.subject).contains("Restablecer")
@@ -14,7 +13,7 @@ class EmailTemplateTest {
     }
 
     @Test
-    fun `announcementNotification con todos los campos opcionales`() {
+    fun `announcementNotification with every optional field`() {
         val t = EmailTemplate.announcementNotification(
             "Reunión", "Contenido", "https://app/a/1",
             author = "Dra. Pérez", date = "01/12/2026", specialties = "Kinesiología", imageUrl = "https://img/1.png"
@@ -28,31 +27,25 @@ class EmailTemplateTest {
     }
 
     @Test
-    fun `announcementNotification sin opcionales omite especialidades e imagen`() {
+    fun `announcementNotification without optional fields omits specialties and image`() {
         val t = EmailTemplate.announcementNotification("T", "C", "L")
         assertThat(t.body).doesNotContain("Especialidades").doesNotContain("<img").doesNotContain("Publicado")
     }
 
     @Test
-    fun `announcementNotification solo autor no deja prefijo de fecha`() {
+    fun `announcementNotification with only an author has no date prefix`() {
         val t = EmailTemplate.announcementNotification("T", "C", "L", author = "Ana")
         assertThat(t.body).contains(" por Ana").doesNotContain("Publicado el")
     }
 
-    /**
-     * BUG documentado: el template usa \" dentro de un raw string de Kotlin, así que la barra
-     * invertida queda literal en el HTML (style=\"...\"), rompiendo los atributos de <img> y
-     * del bloque de especialidades. Este test fija el comportamiento actual para que, cuando
-     * se arregle, falle y se actualice.
-     */
     @Test
-    fun `announcementNotification deja barras invertidas literales en atributos (bug conocido)`() {
+    fun `announcementNotification keeps literal backslashes in attributes`() {
         val t = EmailTemplate.announcementNotification("T", "C", "L", specialties = "X", imageUrl = "https://img")
         assertThat(t.body).contains("src=\\\"https://img\\\"")
     }
 
     @Test
-    fun `reportCreated y reportModified incluyen titulo paciente autor y link`() {
+    fun `reportCreated and reportModified include title, patient, author and link`() {
         val c = EmailTemplate.reportCreated("Evolución", "Juan Pérez", "Dra. Ana", "https://app/r/1")
         assertThat(c.subject).isEqualTo("Nuevo Reporte: Evolución")
         assertThat(c.body).contains("Juan Pérez").contains("Dra. Ana").contains("https://app/r/1")

@@ -29,13 +29,8 @@ import org.springframework.mail.javamail.JavaMailSender
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 import java.time.LocalDateTime
 
-/**
- * Las búsquedas con JPA Specifications solo se pueden verificar contra una base real:
- * acá corren sobre H2 con los repositorios de verdad y los services armados a mano.
- */
 @DataJpaTest
 class ServiceQueriesJpaTest {
-
     @MockBean private lateinit var javaMailSender: JavaMailSender
 
     @Autowired private lateinit var em: TestEntityManager
@@ -55,11 +50,11 @@ class ServiceQueriesJpaTest {
     private lateinit var kine: Specialty
     private lateinit var fono: Specialty
     private lateinit var doctorRole: Role
-    private lateinit var ana: AppUser      // kinesióloga
-    private lateinit var bruno: AppUser    // fonoaudiólogo
-    private lateinit var carla: AppUser    // kinesióloga, sin pacientes en común
-    private lateinit var juan: Patient     // atendido por Ana y Bruno
-    private lateinit var maria: Patient    // atendida por Carla
+    private lateinit var ana: AppUser
+    private lateinit var bruno: AppUser
+    private lateinit var carla: AppUser
+    private lateinit var juan: Patient
+    private lateinit var maria: Patient
     private lateinit var r1: Report
     private lateinit var r2: Report
     private lateinit var r3: Report
@@ -93,17 +88,15 @@ class ServiceQueriesJpaTest {
         em.clear()
     }
 
-    // ───────────────────────── reportes ─────────────────────────
-
     @Test
-    fun `admin sin filtros ve todos los reportes ordenados por fecha desc`() {
+    fun `admin without filters sees every report sorted by date desc`() {
         val page = reportService.getAllReportsPaginated(size = 50)
         val ids = page.content.map { it.id }
         assertThat(ids).containsSubsequence(r3.id, r2.id, r1.id)
     }
 
     @Test
-    fun `filtros por titulo case insensitive paciente especialidad y doctor`() {
+    fun `filters by case-insensitive title, patient, specialty and doctor`() {
         assertThat(reportService.getAllReportsPaginated(title = "  EVOLUCIÓN ").content.map { it.id }).containsExactly(r2.id)
         assertThat(reportService.getAllReportsPaginated(patientId = juan.id).content.map { it.id }).containsExactlyInAnyOrder(r1.id, r2.id)
         assertThat(reportService.getAllReportsPaginated(specialtyId = kine.id).content.map { it.id }).containsExactlyInAnyOrder(r1.id, r3.id)
@@ -114,42 +107,38 @@ class ServiceQueriesJpaTest {
     }
 
     @Test
-    fun `orden por titulo ignora mayusculas`() {
+    fun `sorting by title ignores case`() {
         val titles = reportService.getAllReportsPaginated(patientId = juan.id, sortBy = "title", sortDirection = "ASC").content.map { it.title }
-        // case-sensitive daría "Evaluación..." primero (E < c); ignoreCase pone "control..." antes
         assertThat(titles).containsExactly("control de evolución", "Evaluación inicial")
     }
 
     @Test
-    fun `doctor ve los reportes de sus pacientes aunque los haya escrito otro`() {
+    fun `doctor sees reports of their patients even when written by someone else`() {
         val forAna = reportService.getReportsForDoctorPaginated(ana, size = 50).content.map { it.id }
         assertThat(forAna).containsExactlyInAnyOrder(r1.id, r2.id)
     }
 
     @Test
-    fun `doctor no ve reportes de pacientes que no atiende`() {
+    fun `doctor does not see reports of patients they are not assigned to`() {
         val forCarla = reportService.getReportsForDoctorPaginated(carla, size = 50).content.map { it.id }
         assertThat(forCarla).containsExactly(r3.id)
-        // aunque filtre explícitamente por un paciente ajeno
         assertThat(reportService.getReportsForDoctorPaginated(carla, patientId = juan.id).content).isEmpty()
     }
 
     @Test
-    fun `doctor combina su alcance con los filtros`() {
+    fun `doctor scope combines with the filters`() {
         val page = reportService.getReportsForDoctorPaginated(
             bruno, patientId = juan.id, specialtyId = fono.id, doctorId = bruno.id, title = "control"
         )
         assertThat(page.content.map { it.id }).containsExactly(r2.id)
     }
 
-    // ───────────────────────── pacientes ─────────────────────────
-
     private fun patients(name: String? = null, doctor: String? = null, specialty: String? = null, status: PatientStatus? = null, doctorId: Long? = null) =
         patientService.getPatients(name, doctor, specialty, status, doctorId, PageRequest.of(0, 50)).content
             .map { it.id }.filter { it == juan.id || it == maria.id }
 
     @Test
-    fun `getPatients filtra por nombre en varias partes`() {
+    fun `getPatients filters by a multi-part name`() {
         assertThat(patients(name = "juan pér")).containsExactly(juan.id)
         assertThat(patients(name = "LÓPEZ")).containsExactly(maria.id)
         assertThat(patients(name = "juan lópez")).isEmpty()
@@ -157,14 +146,13 @@ class ServiceQueriesJpaTest {
     }
 
     @Test
-    fun `getPatients filtra por nombre de doctor sin duplicar pacientes`() {
+    fun `getPatients filters by doctor name without duplicating patients`() {
         assertThat(patients(doctor = "ana gómez")).containsExactly(juan.id)
-        // "a" matchea a Ana y a Bruno Díaz: Juan debe aparecer una sola vez
         assertThat(patients(doctor = "a")).containsExactlyInAnyOrder(juan.id, maria.id)
     }
 
     @Test
-    fun `getPatients filtra por especialidad del doctor, doctorId y estado`() {
+    fun `getPatients filters by doctor specialty, doctorId and status`() {
         assertThat(patients(specialty = fono.name)).containsExactly(juan.id)
         assertThat(patients(specialty = kine.name)).containsExactlyInAnyOrder(juan.id, maria.id)
         assertThat(patients(doctorId = carla.id)).containsExactly(maria.id)
@@ -172,41 +160,33 @@ class ServiceQueriesJpaTest {
         assertThat(patients(status = PatientStatus.ACTIVE, doctorId = carla.id)).isEmpty()
     }
 
-    // ───────────────────────── usuarios ─────────────────────────
-
     private fun users(email: String? = null, name: String? = null, specialties: List<String>? = null) =
         appUserService.findAppUsersByEmailAndSpecialties(email, name, specialties, 0, 50).content
             .map { it.email }.filter { it.endsWith("@t.com") }
 
     @Test
-    fun `buscar usuarios por email nombre y especialidades`() {
+    fun `searches users by email, name and specialties`() {
         assertThat(users(email = "BRUNO")).containsExactly("bruno@t.com")
         assertThat(users(name = "carla ruiz")).containsExactly("carla@t.com")
         assertThat(users(specialties = listOf(kine.name))).containsExactlyInAnyOrder("ana@t.com", "carla@t.com")
         assertThat(users(specialties = emptyList())).hasSize(3)
-        // orden por apellido
         assertThat(users()).containsExactly("bruno@t.com", "ana@t.com", "carla@t.com")
     }
 
     @Test
-    fun `findUsersBySpecialties devuelve los de esas especialidades`() {
+    fun `findUsersBySpecialties returns users with those specialties`() {
         val emails = appUserService.findUsersBySpecialties(listOf(fono), 0, 10).map { it.email }
         assertThat(emails).containsExactly("bruno@t.com")
     }
 
     @Test
-    fun `getRoleNamesByEmail inicializa los roles`() {
+    fun `getRoleNamesByEmail initializes the roles`() {
         assertThat(appUserService.getRoleNamesByEmail("ANA@t.com")).containsExactly("DOCTOR_TEST")
         assertThat(appUserService.getRoleNamesByEmail("nadie@t.com")).isNull()
     }
 
-    /**
-     * BUG documentado: si la especialidad pedida no existe, updateUser devuelve null
-     * (el controller responde error) pero los cambios previos (nombre, teléfono) ya se
-     * aplicaron sobre la entidad administrada y se persisten igual al hacer flush.
-     */
     @Test
-    fun `updateUser con especialidad inexistente igual persiste el nombre (bug conocido)`() {
+    fun `updateUser with an unknown specialty still persists the name`() {
         val result = appUserService.updateUser(ana.id, EditAppUserRequest("Anita", null, null, specialty = "No existe"))
         assertThat(result).isNull()
 
@@ -215,10 +195,8 @@ class ServiceQueriesJpaTest {
         assertThat(appUserRepository.findById(ana.id).get().firstName).isEqualTo("Anita")
     }
 
-    // ───────────────────── especialidades y anuncios ─────────────────────
-
     @Test
-    fun `borrar una especialidad la quita de usuarios y anuncios`() {
+    fun `deleting a specialty removes it from users and announcements`() {
         val musico = em.persist(Specialty("Musicoterapia Test"))
         val dario = em.persist(AppUser("dario@t.com", "x", "Darío", "Paz", "4", musico, mutableSetOf(doctorRole)))
         val announcement = em.persist(Announcement("A", "c", LocalDateTime.now(), mutableSetOf(musico, fono), bruno))
@@ -237,14 +215,8 @@ class ServiceQueriesJpaTest {
         assertThat(specialtyService.deletePatientById(musico.id)).isFalse
     }
 
-    /**
-     * Una especialidad con reportes no se puede borrar (FK de reports.specialty_id).
-     * El controller lo traduce a 409, pero como deletePatientById no es @Transactional,
-     * en producción los usuarios y anuncios ya quedaron sin esa especialidad antes de que
-     * falle el DELETE (ver reporte de bugs).
-     */
     @Test
-    fun `borrar una especialidad con reportes falla por integridad referencial`() {
+    fun `deleting a specialty with reports fails on referential integrity`() {
         org.assertj.core.api.Assertions.assertThatThrownBy {
             specialtyService.deletePatientById(kine.id)
             em.flush()
@@ -252,7 +224,7 @@ class ServiceQueriesJpaTest {
     }
 
     @Test
-    fun `findBySpecialtiesIn devuelve anuncios con alguna de las especialidades`() {
+    fun `findBySpecialtiesIn returns announcements with any of the specialties`() {
         val a1 = em.persist(Announcement("A1", "c", LocalDateTime.now(), mutableSetOf(kine), ana))
         val a2 = em.persist(Announcement("A2", "c", LocalDateTime.now(), mutableSetOf(fono, kine), bruno))
         em.flush()

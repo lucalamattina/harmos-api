@@ -14,7 +14,6 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority
 import org.springframework.security.core.context.SecurityContextHolder
 import java.time.LocalDateTime
 
-/** Objetos de dominio armados a mano para tests unitarios. */
 object Fixtures {
     val doctorRole = Role(AppUserRole.DOCTOR.roleName, 1L)
     val adminRole = Role(AppUserRole.ADMINISTRATOR.roleName, 2L)
@@ -54,7 +53,6 @@ object Fixtures {
         title: String = "Evolución"
     ) = Report(title, patient, doctor, specialty, fileUrl, LocalDateTime.of(2026, 11, 20, 9, 0), id = id)
 
-    /** Simula lo que deja AuthorizationFilter en el contexto: Claims como principal. */
     fun authenticateAs(user: AppUser) {
         val claims = Jwts.claims().setSubject(user.id.toString())
         claims["email"] = user.email

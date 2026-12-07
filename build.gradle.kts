@@ -55,7 +55,6 @@ tasks.withType<Test> {
 }
 
 jacoco {
-	// 0.8.8 no soporta bytecode de JDK 21; 0.8.11 funciona con 17 y 21
 	toolVersion = "0.8.11"
 }
 

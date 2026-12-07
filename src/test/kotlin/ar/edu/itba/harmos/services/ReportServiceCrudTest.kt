@@ -30,9 +30,7 @@ import org.springframework.data.jpa.domain.Specification
 import org.springframework.mock.web.MockMultipartFile
 import java.util.Optional
 
-/** Alta, edición, borrado y listados de reportes con permisos (repositorios mockeados). */
 class ReportServiceCrudTest {
-
     private lateinit var reportRepository: ReportRepository
     private lateinit var patientService: PatientService
     private lateinit var specialtyService: SpecialtyService
@@ -63,7 +61,6 @@ class ReportServiceCrudTest {
         )
         `when`(reportRepository.save(mAny<Report>())).thenAnswer {
             val r = it.arguments[0] as Report
-            // simula el id generado por la base
             Report(r.title, r.patient, r.doctor, r.specialty, r.fileUrl, r.date, id = if (r.id == -1L) 77L else r.id)
         }
         `when`(patientService.getPatientById(100L)).thenReturn(patient)
@@ -71,46 +68,44 @@ class ReportServiceCrudTest {
         `when`(specialtyService.getSpecialtyById(2L)).thenReturn(fono)
     }
 
-    // ───────────────────────── create ─────────────────────────
-
     @Nested
     inner class Create {
         private val request = CreateReportRequest("Evolución", 100L, 1L)
 
         @Test
-        fun `devuelve null si el paciente no existe`() {
+        fun `returns null when the patient does not exist`() {
             assertThat(service.createReportWithFile(request.copy(patientId = 999L), author, "url")).isNull()
             verify(reportRepository, never()).save(mAny<Report>())
         }
 
         @Test
-        fun `devuelve null si la especialidad no existe`() {
+        fun `returns null when the specialty does not exist`() {
             assertThat(service.createReportWithFile(request.copy(specialtyId = 999L), author, "url")).isNull()
         }
 
         @Test
-        fun `rechaza a un doctor que no atiende al paciente`() {
+        fun `rejects a doctor not assigned to the patient`() {
             assertThatThrownBy { service.createReportWithFile(request, outsider, "url") }
                 .isInstanceOf(IllegalAccessException::class.java)
                 .hasMessageContaining("no tiene acceso a este paciente")
         }
 
         @Test
-        fun `rechaza a un doctor sin esa especialidad`() {
+        fun `rejects a doctor without that specialty`() {
             assertThatThrownBy { service.createReportWithFile(request, colleague, "url") }
                 .isInstanceOf(IllegalAccessException::class.java)
                 .hasMessageContaining("especialidad")
         }
 
         @Test
-        fun `el admin puede crear aunque no este asignado`() {
+        fun `admin can create even when not assigned`() {
             val saved = service.createReportWithFile(request, admin, "url")
             assertThat(saved).isNotNull
             assertThat(saved!!.doctor).isEqualTo(admin)
         }
 
         @Test
-        fun `guarda el reporte y notifica a los otros doctores del paciente`() {
+        fun `saves the report and notifies the patient's other doctors`() {
             val saved = service.createReportWithFile(request, author, "https://cdn/r.pdf")!!
 
             assertThat(saved.id).isEqualTo(77L)
@@ -126,7 +121,7 @@ class ReportServiceCrudTest {
         }
 
         @Test
-        fun `no notifica si el autor es el unico doctor`() {
+        fun `does not notify when the author is the only doctor`() {
             `when`(patientService.getPatientById(101L)).thenReturn(Fixtures.patient(101, mutableListOf(author)))
 
             service.createReportWithFile(request.copy(patientId = 101L), author, "url")
@@ -135,14 +130,12 @@ class ReportServiceCrudTest {
         }
 
         @Test
-        fun `si fallan las notificaciones el reporte igual se crea`() {
+        fun `creates the report even if notifications fail`() {
             `when`(notificationService.createBatch(anyList())).thenThrow(RuntimeException("db"))
 
             assertThat(service.createReportWithFile(request, author, "url")).isNotNull
         }
     }
-
-    // ───────────────────────── update ─────────────────────────
 
     @Nested
     inner class Update {
@@ -154,13 +147,13 @@ class ReportServiceCrudTest {
         }
 
         @Test
-        fun `devuelve null si el reporte no existe`() {
+        fun `returns null when the report does not exist`() {
             `when`(reportRepository.findById(9L)).thenReturn(Optional.empty())
             assertThat(service.updateReport(9L, EditReportRequest(title = "x"), author)).isNull()
         }
 
         @Test
-        fun `cambiar solo el titulo conserva paciente especialidad archivo y fecha`() {
+        fun `changing only the title keeps patient, specialty, file and date`() {
             val updated = service.updateReport(50L, EditReportRequest(title = "Nuevo"), author)!!
 
             assertThat(updated.title).isEqualTo("Nuevo")
@@ -169,19 +162,18 @@ class ReportServiceCrudTest {
             assertThat(updated.fileUrl).isEqualTo(existing.fileUrl)
             assertThat(updated.date).isEqualTo(existing.date)
             assertThat(updated.id).isEqualTo(50L)
-            // el autor edita su propio reporte: no se notifica a sí mismo
             verifyNoInteractions(notificationService, asyncNotificationService)
         }
 
         @Test
-        fun `paciente nuevo inexistente lanza IllegalArgumentException`() {
+        fun `unknown new patient throws IllegalArgumentException`() {
             assertThatThrownBy { service.updateReport(50L, EditReportRequest(patientId = 999L), author) }
                 .isInstanceOf(IllegalArgumentException::class.java)
                 .hasMessageContaining("Paciente")
         }
 
         @Test
-        fun `paciente nuevo no asignado al doctor lanza IllegalAccessException`() {
+        fun `new patient not assigned to the doctor throws IllegalAccessException`() {
             `when`(patientService.getPatientById(200L)).thenReturn(Fixtures.patient(200, mutableListOf(colleague)))
 
             assertThatThrownBy { service.updateReport(50L, EditReportRequest(patientId = 200L), author) }
@@ -189,7 +181,7 @@ class ReportServiceCrudTest {
         }
 
         @Test
-        fun `admin puede mover el reporte a cualquier paciente y especialidad`() {
+        fun `admin can move the report to any patient and specialty`() {
             val other = Fixtures.patient(200, mutableListOf(colleague))
             `when`(patientService.getPatientById(200L)).thenReturn(other)
 
@@ -200,20 +192,20 @@ class ReportServiceCrudTest {
         }
 
         @Test
-        fun `especialidad inexistente lanza IllegalArgumentException`() {
+        fun `unknown specialty throws IllegalArgumentException`() {
             assertThatThrownBy { service.updateReport(50L, EditReportRequest(specialtyId = 999L), author) }
                 .isInstanceOf(IllegalArgumentException::class.java)
                 .hasMessageContaining("Especialidad")
         }
 
         @Test
-        fun `especialidad ajena al doctor lanza IllegalAccessException`() {
+        fun `specialty the doctor does not have throws IllegalAccessException`() {
             assertThatThrownBy { service.updateReport(50L, EditReportRequest(specialtyId = 2L), author) }
                 .isInstanceOf(IllegalAccessException::class.java)
         }
 
         @Test
-        fun `si edita otro doctor se notifica al autor`() {
+        fun `notifies the author when another doctor edits`() {
             service.updateReport(50L, EditReportRequest(title = "Editado"), colleague)
 
             val n = captor<Notification>()
@@ -224,14 +216,14 @@ class ReportServiceCrudTest {
         }
 
         @Test
-        fun `si falla la notificacion de edicion el reporte igual se guarda`() {
+        fun `saves the report even if the edit notification fails`() {
             `when`(notificationService.create(mAny())).thenThrow(RuntimeException("db"))
 
             assertThat(service.updateReport(50L, EditReportRequest(title = "E"), colleague)).isNotNull
         }
 
         @Test
-        fun `archivo nuevo pdf se sube como documento y se borra el anterior`() {
+        fun `new pdf file is uploaded as a document and the old one is deleted`() {
             val pdf = MockMultipartFile("file", "nuevo.pdf", "application/pdf", ByteArray(10))
             `when`(cloudinaryService.uploadDocument(mAny(), anyString())).thenReturn("https://cdn/nuevo.pdf")
             `when`(cloudinaryService.deleteFileEnhanced(existing.fileUrl, "raw")).thenReturn(true)
@@ -244,7 +236,7 @@ class ReportServiceCrudTest {
         }
 
         @Test
-        fun `archivo nuevo png se sube como imagen aunque falle borrar el anterior`() {
+        fun `new png file is uploaded as an image even if deleting the old one fails`() {
             val png = MockMultipartFile("file", "foto.png", "image/png", ByteArray(10))
             `when`(cloudinaryService.uploadImage(mAny(), anyString())).thenReturn("https://cdn/foto.png")
             `when`(cloudinaryService.deleteFileEnhanced(anyString(), anyString())).thenReturn(false)
@@ -253,7 +245,7 @@ class ReportServiceCrudTest {
         }
 
         @Test
-        fun `una excepcion al borrar el anterior no impide el reemplazo`() {
+        fun `an exception deleting the old file does not prevent the replacement`() {
             val png = MockMultipartFile("file", "foto.jpg", "image/jpeg", ByteArray(10))
             `when`(cloudinaryService.uploadImage(mAny(), anyString())).thenReturn("https://cdn/foto.jpg")
             `when`(cloudinaryService.deleteFileEnhanced(anyString(), anyString())).thenThrow(RuntimeException("x"))
@@ -262,7 +254,7 @@ class ReportServiceCrudTest {
         }
 
         @Test
-        fun `upload que devuelve URL vacia o falla se convierte en RuntimeException`() {
+        fun `upload returning a blank URL becomes a RuntimeException`() {
             val pdf = MockMultipartFile("file", "nuevo.pdf", "application/pdf", ByteArray(10))
             `when`(cloudinaryService.uploadDocument(mAny(), anyString())).thenReturn("")
 
@@ -273,7 +265,7 @@ class ReportServiceCrudTest {
         }
 
         @Test
-        fun `archivo vacio se ignora`() {
+        fun `empty file is ignored`() {
             val empty = MockMultipartFile("file", "x.pdf", "application/pdf", ByteArray(0))
 
             assertThat(service.updateReport(50L, EditReportRequest(), author, empty)!!.fileUrl).isEqualTo(existing.fileUrl)
@@ -281,18 +273,16 @@ class ReportServiceCrudTest {
         }
     }
 
-    // ───────────────────────── delete ─────────────────────────
-
     @Nested
     inner class Delete {
         @Test
-        fun `devuelve false si no existe`() {
+        fun `returns false when it does not exist`() {
             `when`(reportRepository.findById(9L)).thenReturn(Optional.empty())
             assertThat(service.deleteReport(9L, author)).isFalse
         }
 
         @Test
-        fun `borra el archivo y el reporte`() {
+        fun `deletes the file and the report`() {
             val r = Fixtures.report(50, author, patient)
             `when`(reportRepository.findById(50L)).thenReturn(Optional.of(r))
             `when`(cloudinaryService.deleteFileEnhanced(r.fileUrl, "raw")).thenReturn(true)
@@ -302,7 +292,7 @@ class ReportServiceCrudTest {
         }
 
         @Test
-        fun `si Cloudinary falla igual borra el reporte`() {
+        fun `deletes the report even if Cloudinary fails`() {
             val r = Fixtures.report(50, author, patient)
             `when`(reportRepository.findById(50L)).thenReturn(Optional.of(r))
             `when`(cloudinaryService.deleteFileEnhanced(anyString(), anyString())).thenReturn(false)
@@ -313,15 +303,13 @@ class ReportServiceCrudTest {
         }
 
         @Test
-        fun `si falla la base devuelve false`() {
+        fun `returns false when the database fails`() {
             `when`(reportRepository.findById(50L)).thenReturn(Optional.of(Fixtures.report(50, author, patient)))
             doThrow(RuntimeException("fk")).`when`(reportRepository).deleteById(50L)
 
             assertThat(service.deleteReport(50L, author)).isFalse
         }
     }
-
-    // ───────────────────────── listados ─────────────────────────
 
     @Nested
     inner class Listing {
@@ -330,32 +318,32 @@ class ReportServiceCrudTest {
         private val foreign = Fixtures.report(2, outsider, foreignPatient)
 
         @Test
-        fun `isDoctorAssignedToPatient`() {
+        fun `isDoctorAssignedToPatient checks the assignment`() {
             assertThat(service.isDoctorAssignedToPatient(author, 100L)).isTrue
             assertThat(service.isDoctorAssignedToPatient(outsider, 100L)).isFalse
             assertThat(service.isDoctorAssignedToPatient(author, 999L)).isFalse
         }
 
         @Test
-        fun `getReportsForDoctor sin filtros devuelve los propios`() {
+        fun `getReportsForDoctor without filters returns the doctor's own reports`() {
             `when`(reportRepository.findByDoctorIdOrderByDateDesc(10L)).thenReturn(listOf(own))
             assertThat(service.getReportsForDoctor(author)).containsExactly(own)
         }
 
         @Test
-        fun `getReportsForDoctor por paciente filtra los que no puede ver`() {
+        fun `getReportsForDoctor by patient filters out inaccessible reports`() {
             `when`(reportRepository.findByPatientIdOrderByDateDesc(100L)).thenReturn(listOf(own, foreign))
             assertThat(service.getReportsForDoctor(colleague, patientId = 100L)).containsExactly(own)
         }
 
         @Test
-        fun `getReportsForDoctor por especialidad filtra los que no puede ver`() {
+        fun `getReportsForDoctor by specialty filters out inaccessible reports`() {
             `when`(reportRepository.findBySpecialtyId(1L)).thenReturn(listOf(own, foreign))
             assertThat(service.getReportsForDoctor(outsider, specialtyId = 1L)).containsExactly(foreign)
         }
 
         @Test
-        fun `getReportsForDoctor por paciente y especialidad`() {
+        fun `getReportsForDoctor by patient and specialty`() {
             `when`(reportRepository.findByPatientIdAndSpecialtyIdOrderByDateDesc(100L, 1L)).thenReturn(listOf(own))
             assertThat(service.getReportsForDoctor(outsider, 100L, 1L)).isEmpty()
             assertThat(service.getReportsForDoctor(author, 100L, 1L)).containsExactly(own)
@@ -365,7 +353,7 @@ class ReportServiceCrudTest {
         private fun anySpec(): Specification<Report> = mAny(Specification::class.java) as Specification<Report>
 
         @Test
-        fun `las sobrecargas con Pageable pasan el pageable tal cual`() {
+        fun `Pageable overloads pass the pageable through`() {
             val pageable = PageRequest.of(3, 7)
             `when`(reportRepository.findAll(anySpec(), mAny<Pageable>())).thenReturn(PageImpl(listOf(own)))
 
@@ -378,7 +366,7 @@ class ReportServiceCrudTest {
         }
 
         @Test
-        fun `getReportsForDoctorPaginated normaliza direccion invalida a DESC`() {
+        fun `getReportsForDoctorPaginated normalizes an invalid direction to DESC`() {
             `when`(reportRepository.findAll(anySpec(), mAny<Pageable>())).thenReturn(PageImpl(emptyList()))
 
             service.getReportsForDoctorPaginated(author, sortBy = "title", sortDirection = "sideways")

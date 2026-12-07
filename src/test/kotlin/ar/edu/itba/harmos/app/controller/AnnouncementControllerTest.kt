@@ -37,7 +37,6 @@ import org.hamcrest.Matchers.containsString
 import org.hamcrest.Matchers.hasSize
 
 class AnnouncementControllerTest {
-
     private lateinit var announcementService: AnnouncementService
     private lateinit var cloudinaryService: CloudinaryService
     private lateinit var appUserService: AppUserService
@@ -71,18 +70,16 @@ class AnnouncementControllerTest {
 
     private val createJson = """{"title":"Reunión","content":"Mañana 10hs","specialties":["Kinesiología"]}"""
 
-    // ───────────────────────── create ─────────────────────────
-
     @Nested
     inner class Create {
         @Test
-        fun `401 sin usuario`() {
+        fun `returns 401 without an authenticated user`() {
             mockMvc.perform(post("/announcements").contentType(MediaType.APPLICATION_JSON).content(createJson))
                 .andExpect(status().isUnauthorized)
         }
 
         @Test
-        fun `400 si falta el titulo`() {
+        fun `returns 400 when the title is missing`() {
             Fixtures.authenticateAs(admin)
             mockMvc.perform(post("/announcements").contentType(MediaType.APPLICATION_JSON).content("""{"title":"","content":"x","specialties":[]}"""))
                 .andExpect(status().isBadRequest)
@@ -90,7 +87,7 @@ class AnnouncementControllerTest {
         }
 
         @Test
-        fun `201 con el anuncio creado`() {
+        fun `returns 201 with the created announcement`() {
             Fixtures.authenticateAs(admin)
             `when`(announcementService.createAnnouncement(mAny(), mAny())).thenReturn(Fixtures.announcement(7, admin))
 
@@ -101,14 +98,14 @@ class AnnouncementControllerTest {
         }
 
         @Test
-        fun `400 si el service devuelve null`() {
+        fun `returns 400 when the service returns null`() {
             Fixtures.authenticateAs(admin)
             mockMvc.perform(post("/announcements").contentType(MediaType.APPLICATION_JSON).content(createJson))
                 .andExpect(status().isBadRequest)
         }
 
         @Test
-        fun `500 si el service explota`() {
+        fun `returns 500 when the service throws`() {
             Fixtures.authenticateAs(admin)
             `when`(announcementService.createAnnouncement(mAny(), mAny())).thenThrow(RuntimeException("db"))
 
@@ -118,12 +115,10 @@ class AnnouncementControllerTest {
         }
     }
 
-    // ───────────────────────── lectura ─────────────────────────
-
     @Nested
     inner class Read {
         @Test
-        fun `findAll pagina y pasa el filtro de especialidades`() {
+        fun `findAll paginates and forwards the specialties filter`() {
             `when`(announcementService.searchAnnouncementsByPage(0, 10, listOf("Kine", "Fono")))
                 .thenReturn(PageImpl(listOf(Fixtures.announcement(1), Fixtures.announcement(2))))
 
@@ -133,21 +128,21 @@ class AnnouncementControllerTest {
         }
 
         @Test
-        fun `getById 200 y 404`() {
+        fun `getById returns 200 and 404`() {
             announcement()
             mockMvc.perform(get("/announcements/5")).andExpect(status().isOk).andExpect(jsonPath("$.title").value("Título"))
             mockMvc.perform(get("/announcements/6")).andExpect(status().isNotFound)
         }
 
         @Test
-        fun `getAnnouncementFiles 404 si no existe`() {
+        fun `getAnnouncementFiles returns 404 when missing`() {
             mockMvc.perform(get("/announcements/6/files"))
                 .andExpect(status().isNotFound)
                 .andExpect(jsonPath("$.error").value("Anuncio no encontrado"))
         }
 
         @Test
-        fun `getAnnouncementFiles arma variantes y previews solo para documentos`() {
+        fun `getAnnouncementFiles builds variants and previews only for documents`() {
             announcement(
                 images = mutableListOf("https://res.cloudinary.com/c/image/upload/v1/harmos/announcements/foto.png"),
                 files = mutableListOf(
@@ -174,7 +169,7 @@ class AnnouncementControllerTest {
         }
 
         @Test
-        fun `getAnnouncementFiles 500 si Cloudinary falla`() {
+        fun `getAnnouncementFiles returns 500 when Cloudinary fails`() {
             announcement(images = mutableListOf("img"))
             `when`(cloudinaryService.extractPublicId("img")).thenThrow(RuntimeException("cloudinary"))
 
@@ -184,14 +179,12 @@ class AnnouncementControllerTest {
         }
     }
 
-    // ───────────────────────── update / delete: permisos ─────────────────────────
-
     @Nested
     inner class Ownership {
         private val editJson = """{"title":"Nuevo título","content":null}"""
 
         @Test
-        fun `update 401 sin usuario y 404 si no existe`() {
+        fun `update returns 401 without a user and 404 when missing`() {
             mockMvc.perform(put("/announcements/5").contentType(MediaType.APPLICATION_JSON).content(editJson))
                 .andExpect(status().isUnauthorized)
             Fixtures.authenticateAs(author)
@@ -200,7 +193,7 @@ class AnnouncementControllerTest {
         }
 
         @Test
-        fun `update 403 si otro doctor intenta editar`() {
+        fun `update returns 403 when another doctor tries to edit`() {
             announcement()
             Fixtures.authenticateAs(otherDoctor)
 
@@ -210,7 +203,7 @@ class AnnouncementControllerTest {
         }
 
         @Test
-        fun `update 200 para el autor y para el admin`() {
+        fun `update returns 200 for the author and for an admin`() {
             val a = announcement()
             `when`(announcementService.updateAnnouncement(org.mockito.Mockito.eq(5L), mAny<EditAnnouncementRequest>())).thenReturn(a)
 
@@ -223,7 +216,7 @@ class AnnouncementControllerTest {
         }
 
         @Test
-        fun `update 404 si desaparece entre el chequeo y la edicion`() {
+        fun `update returns 404 when it disappears between the check and the edit`() {
             announcement()
             `when`(announcementService.updateAnnouncement(org.mockito.Mockito.eq(5L), mAny<EditAnnouncementRequest>()))
                 .thenThrow(RuntimeException("Announcement not found"))
@@ -234,7 +227,7 @@ class AnnouncementControllerTest {
         }
 
         @Test
-        fun `update 400 si el titulo supera 255`() {
+        fun `update returns 400 when the title exceeds 255 characters`() {
             announcement()
             Fixtures.authenticateAs(author)
             mockMvc.perform(put("/announcements/5").contentType(MediaType.APPLICATION_JSON).content("""{"title":"${"x".repeat(256)}"}"""))
@@ -242,7 +235,7 @@ class AnnouncementControllerTest {
         }
 
         @Test
-        fun `delete 401 404 403 204`() {
+        fun `delete returns 401, 404, 403 and 204`() {
             mockMvc.perform(delete("/announcements/5")).andExpect(status().isUnauthorized)
 
             Fixtures.authenticateAs(author)
@@ -259,14 +252,12 @@ class AnnouncementControllerTest {
         }
 
         @Test
-        fun `delete 404 si el service no pudo borrar`() {
+        fun `delete returns 404 when the service could not delete`() {
             announcement()
             Fixtures.authenticateAs(admin)
             mockMvc.perform(delete("/announcements/5")).andExpect(status().isNotFound)
         }
     }
-
-    // ───────────────────────── archivos ─────────────────────────
 
     @Nested
     inner class Files {
@@ -274,14 +265,14 @@ class AnnouncementControllerTest {
         private fun pdf(name: String = "plan.pdf", size: Int = 2048) = MockMultipartFile("files", name, "application/pdf", ByteArray(size) { 1 })
 
         @Test
-        fun `upload 401 y 404`() {
+        fun `upload returns 401 and 404`() {
             mockMvc.perform(multipart("/announcements/5/files").file(png())).andExpect(status().isUnauthorized)
             Fixtures.authenticateAs(admin)
             mockMvc.perform(multipart("/announcements/6/files").file(png())).andExpect(status().isNotFound)
         }
 
         @Test
-        fun `upload sube imagenes y archivos y los agrega al anuncio`() {
+        fun `upload stores images and files and adds them to the announcement`() {
             val a = announcement()
             Fixtures.authenticateAs(admin)
             `when`(cloudinaryService.uploadImage(mAny(), anyString())).thenReturn("https://cdn/img.png")
@@ -299,7 +290,7 @@ class AnnouncementControllerTest {
         }
 
         @Test
-        fun `upload junta errores por archivo sin cortar el resto`() {
+        fun `upload collects per-file errors without stopping the rest`() {
             announcement()
             Fixtures.authenticateAs(admin)
             `when`(cloudinaryService.uploadImage(mAny(), anyString()))
@@ -309,11 +300,11 @@ class AnnouncementControllerTest {
 
             mockMvc.perform(
                 multipart("/announcements/5/files")
-                    .file(png(size = 0))                       // vacío
-                    .file(png(name = "", size = 10))           // sin nombre
+                    .file(png(size = 0))
+                    .file(png(name = "", size = 10))
                     .file(png(name = "grande.png", size = 10 * 1024 * 1024 + 1))
-                    .file(png(name = "a.png"))                 // IllegalArgumentException
-                    .file(png(name = "b.png"))                 // RuntimeException
+                    .file(png(name = "a.png"))
+                    .file(png(name = "b.png"))
                     .file(pdf(size = 0))
                     .file(pdf(name = "", size = 10))
                     .file(pdf(name = "ok.pdf"))
@@ -327,7 +318,7 @@ class AnnouncementControllerTest {
         }
 
         @Test
-        fun `upload archivo de mas de 50MB y error de Cloudinary en documento`() {
+        fun `upload rejects files over 50MB and reports Cloudinary document errors`() {
             announcement()
             Fixtures.authenticateAs(admin)
             `when`(cloudinaryService.uploadDocument(mAny(), anyString()))
@@ -348,7 +339,7 @@ class AnnouncementControllerTest {
         }
 
         @Test
-        fun `upload 500 si falla guardar el anuncio`() {
+        fun `upload returns 500 when saving the announcement fails`() {
             announcement()
             Fixtures.authenticateAs(admin)
             `when`(announcementService.updateAnnouncementFiles(mAny())).thenThrow(RuntimeException("db"))
@@ -364,14 +355,14 @@ class AnnouncementControllerTest {
             )
 
         @Test
-        fun `deleteFile 401 y 404`() {
+        fun `deleteFile returns 401 and 404`() {
             deleteFile("image").andExpect(status().isUnauthorized)
             Fixtures.authenticateAs(admin)
             deleteFile("image").andExpect(status().isNotFound).andExpect(jsonPath("$.error").value("Anuncio no encontrado"))
         }
 
         @Test
-        fun `deleteFile quita la imagen de Cloudinary y del anuncio`() {
+        fun `deleteFile removes the image from Cloudinary and the announcement`() {
             val a = announcement(images = mutableListOf("https://cdn/img.png"))
             Fixtures.authenticateAs(admin)
             `when`(cloudinaryService.deleteFileEnhanced("https://cdn/img.png", "image")).thenReturn(true)
@@ -383,7 +374,7 @@ class AnnouncementControllerTest {
         }
 
         @Test
-        fun `deleteFile quita un documento como raw`() {
+        fun `deleteFile removes a document as raw`() {
             val a = announcement(files = mutableListOf("https://cdn/plan.pdf"))
             Fixtures.authenticateAs(admin)
             `when`(cloudinaryService.deleteFileEnhanced("https://cdn/plan.pdf", "raw")).thenReturn(true)
@@ -393,7 +384,7 @@ class AnnouncementControllerTest {
         }
 
         @Test
-        fun `deleteFile 404 si Cloudinary no lo pudo borrar`() {
+        fun `deleteFile returns 404 when Cloudinary could not delete it`() {
             announcement(images = mutableListOf("https://cdn/img.png"))
             Fixtures.authenticateAs(admin)
 
@@ -401,13 +392,8 @@ class AnnouncementControllerTest {
             verify(announcementService, never()).updateAnnouncementFiles(mAny())
         }
 
-        /**
-         * BUG documentado: con un type inválido el controller ya borró el archivo de
-         * Cloudinary (como "raw") antes de validar el tipo y responder 400. El archivo
-         * queda referenciado en el anuncio pero ya no existe.
-         */
         @Test
-        fun `deleteFile con tipo invalido borra en Cloudinary antes de responder 400 (bug conocido)`() {
+        fun `deleteFile with an invalid type deletes from Cloudinary before returning 400`() {
             announcement(files = mutableListOf("https://cdn/plan.pdf"))
             Fixtures.authenticateAs(admin)
             `when`(cloudinaryService.deleteFileEnhanced("https://cdn/plan.pdf", "raw")).thenReturn(true)
@@ -419,7 +405,7 @@ class AnnouncementControllerTest {
         }
 
         @Test
-        fun `deleteFile 500 si Cloudinary lanza`() {
+        fun `deleteFile returns 500 when Cloudinary throws`() {
             announcement()
             Fixtures.authenticateAs(admin)
             `when`(cloudinaryService.deleteFileEnhanced(anyString(), anyString())).thenThrow(RuntimeException("x"))

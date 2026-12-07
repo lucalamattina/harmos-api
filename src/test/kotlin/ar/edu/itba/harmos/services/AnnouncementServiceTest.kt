@@ -26,7 +26,6 @@ import org.springframework.data.domain.Sort
 import java.util.Optional
 
 class AnnouncementServiceTest {
-
     private lateinit var repo: AnnouncementRepository
     private lateinit var specialtyService: SpecialtyService
     private lateinit var asyncNotificationService: AsyncNotificationService
@@ -47,10 +46,8 @@ class AnnouncementServiceTest {
         `when`(repo.save(mAny<Announcement>())).thenAnswer { it.arguments[0] }
     }
 
-    // ───────────── create ─────────────
-
     @Test
-    fun `createAnnouncement usa solo las especialidades que existen y notifica`() {
+    fun `createAnnouncement keeps only existing specialties and notifies`() {
         `when`(specialtyService.getSpecialtyByName("Kinesiología")).thenReturn(kine)
         `when`(specialtyService.getSpecialtyByName("Inexistente")).thenReturn(null)
 
@@ -69,7 +66,7 @@ class AnnouncementServiceTest {
     }
 
     @Test
-    fun `createAnnouncement sin especialidades validas se dirige a todas`() {
+    fun `createAnnouncement without valid specialties targets all of them`() {
         `when`(specialtyService.getAllSpecialties()).thenReturn(listOf(kine, fono))
 
         val saved = service.createAnnouncement(CreateAnnouncementRequest("Hola", "Texto"), author)!!
@@ -77,10 +74,8 @@ class AnnouncementServiceTest {
         assertThat(saved.specialties).containsExactlyInAnyOrder(kine, fono)
     }
 
-    // ───────────── búsquedas ─────────────
-
     @Test
-    fun `searchAnnouncementsByPage sin filtro usa findAll ordenado por fecha desc`() {
+    fun `searchAnnouncementsByPage without filter uses findAll sorted by date desc`() {
         `when`(repo.findAll(mAny<Pageable>())).thenReturn(PageImpl(listOf(Fixtures.announcement())))
 
         val page = service.searchAnnouncementsByPage(2, 5, null)
@@ -95,7 +90,7 @@ class AnnouncementServiceTest {
     }
 
     @Test
-    fun `searchAnnouncementsByPage con especialidades filtra por ellas`() {
+    fun `searchAnnouncementsByPage with specialties filters by them`() {
         `when`(repo.findBySpecialtiesIn(anyList(), mAny())).thenReturn(PageImpl(emptyList()))
 
         service.searchAnnouncementsByPage(0, 10, listOf("Kinesiología"))
@@ -104,7 +99,7 @@ class AnnouncementServiceTest {
     }
 
     @Test
-    fun `searchAnnouncementsByCreatedByAndPage devuelve el contenido de la pagina`() {
+    fun `searchAnnouncementsByCreatedByAndPage returns the page content`() {
         val a = Fixtures.announcement(createdBy = author)
         `when`(repo.findByCreatedBy(mAny(), mAny())).thenReturn(PageImpl(listOf(a)))
 
@@ -112,15 +107,13 @@ class AnnouncementServiceTest {
     }
 
     @Test
-    fun `getAnnouncementById devuelve null si no existe`() {
+    fun `getAnnouncementById returns null when missing`() {
         `when`(repo.findById(9L)).thenReturn(Optional.empty())
         assertThat(service.getAnnouncementById(9L)).isNull()
     }
 
-    // ───────────── update ─────────────
-
     @Test
-    fun `updateAnnouncement cambia solo los campos enviados`() {
+    fun `updateAnnouncement changes only the fields sent`() {
         val existing = Fixtures.announcement(specialties = mutableSetOf(kine))
         `when`(repo.findById(5L)).thenReturn(Optional.of(existing))
 
@@ -132,7 +125,7 @@ class AnnouncementServiceTest {
     }
 
     @Test
-    fun `updateAnnouncement reemplaza especialidades cuando alguna existe`() {
+    fun `updateAnnouncement replaces specialties when some exist`() {
         val existing = Fixtures.announcement(specialties = mutableSetOf(kine))
         `when`(repo.findById(5L)).thenReturn(Optional.of(existing))
         `when`(specialtyService.getSpecialtyByName("Fonoaudiología")).thenReturn(fono)
@@ -144,7 +137,7 @@ class AnnouncementServiceTest {
     }
 
     @Test
-    fun `updateAnnouncement ignora especialidades si ninguna existe`() {
+    fun `updateAnnouncement ignores specialties when none exist`() {
         val existing = Fixtures.announcement(specialties = mutableSetOf(kine))
         `when`(repo.findById(5L)).thenReturn(Optional.of(existing))
 
@@ -154,7 +147,7 @@ class AnnouncementServiceTest {
     }
 
     @Test
-    fun `updateAnnouncement lanza si no existe`() {
+    fun `updateAnnouncement throws when missing`() {
         `when`(repo.findById(5L)).thenReturn(Optional.empty())
 
         assertThatThrownBy { service.updateAnnouncement(5L, EditAnnouncementRequest("t", null)) }
@@ -162,10 +155,8 @@ class AnnouncementServiceTest {
             .hasMessageContaining("id 5")
     }
 
-    // ───────────── delete ─────────────
-
     @Test
-    fun `deleteAnnouncement devuelve false si no existe y no borra nada`() {
+    fun `deleteAnnouncement returns false when missing and deletes nothing`() {
         `when`(repo.findById(5L)).thenReturn(Optional.empty())
 
         assertThat(service.deleteAnnouncement(5L)).isFalse
@@ -173,7 +164,7 @@ class AnnouncementServiceTest {
     }
 
     @Test
-    fun `deleteAnnouncement borra imagenes y archivos de Cloudinary y luego el anuncio`() {
+    fun `deleteAnnouncement deletes images and files from Cloudinary and then the announcement`() {
         val a = Fixtures.announcement(images = mutableListOf("img1", "img2"), files = mutableListOf("doc1"))
         `when`(repo.findById(5L)).thenReturn(Optional.of(a))
         `when`(cloudinaryService.deleteFileEnhanced("img1", "image")).thenReturn(true)
@@ -189,7 +180,7 @@ class AnnouncementServiceTest {
     }
 
     @Test
-    fun `deleteAnnouncement sigue aunque Cloudinary falle`() {
+    fun `deleteAnnouncement continues even if Cloudinary fails`() {
         val a = Fixtures.announcement(images = mutableListOf("img"), files = mutableListOf("doc"))
         `when`(repo.findById(5L)).thenReturn(Optional.of(a))
         `when`(cloudinaryService.deleteFileEnhanced("img", "image")).thenThrow(RuntimeException("cloudinary down"))
@@ -200,7 +191,7 @@ class AnnouncementServiceTest {
     }
 
     @Test
-    fun `deleteAnnouncement devuelve false si falla la base`() {
+    fun `deleteAnnouncement returns false when the database fails`() {
         `when`(repo.findById(5L)).thenReturn(Optional.of(Fixtures.announcement()))
         doThrow(RuntimeException("db")).`when`(repo).deleteById(5L)
 
@@ -208,7 +199,7 @@ class AnnouncementServiceTest {
     }
 
     @Test
-    fun `updateAnnouncementFiles persiste el anuncio`() {
+    fun `updateAnnouncementFiles persists the announcement`() {
         val a = Fixtures.announcement(images = mutableListOf("x"))
         assertThat(service.updateAnnouncementFiles(a)).isSameAs(a)
         verify(repo).save(a)

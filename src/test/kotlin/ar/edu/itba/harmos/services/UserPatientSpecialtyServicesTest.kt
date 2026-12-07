@@ -31,10 +31,7 @@ import org.springframework.security.crypto.password.PasswordEncoder
 import java.util.Optional
 
 class UserPatientSpecialtyServicesTest {
-
     private val kine = Fixtures.specialty(1, "Kinesiología")
-
-    // ───────────────────────── AppUserService ─────────────────────────
 
     @Nested
     inner class AppUsers {
@@ -64,7 +61,7 @@ class UserPatientSpecialtyServicesTest {
         }
 
         @Test
-        fun `createUser rechaza email repetido`() {
+        fun `createUser rejects a duplicate email`() {
             `when`(users.findByEmail("nuevo@harmos.com")).thenReturn(Fixtures.doctor())
 
             assertThatThrownBy { service.createUser(request()) }
@@ -74,14 +71,14 @@ class UserPatientSpecialtyServicesTest {
         }
 
         @Test
-        fun `createUser rechaza especialidad inexistente`() {
+        fun `createUser rejects an unknown specialty`() {
             assertThatThrownBy { service.createUser(request(specialty = "Magia")) }
                 .isInstanceOf(IllegalArgumentException::class.java)
                 .hasMessageContaining("Magia")
         }
 
         @Test
-        fun `createUser sin roles validos asigna DOCTOR y hashea la clave`() {
+        fun `createUser without valid roles assigns DOCTOR and hashes the password`() {
             val user = service.createUser(request(roles = listOf("SUPERUSER")))
 
             assertThat(user.roles).containsExactly(Fixtures.doctorRole)
@@ -90,12 +87,12 @@ class UserPatientSpecialtyServicesTest {
         }
 
         @Test
-        fun `createUser con roles null tambien asigna DOCTOR`() {
+        fun `createUser with null roles also assigns DOCTOR`() {
             assertThat(service.createUser(request(roles = null)).roles).containsExactly(Fixtures.doctorRole)
         }
 
         @Test
-        fun `createUser respeta rol admin sin importar mayusculas y especialidad`() {
+        fun `createUser keeps the admin role case-insensitively and the specialty`() {
             `when`(specialtyService.getSpecialtyByName("Kinesiología")).thenReturn(kine)
 
             val user = service.createUser(request(specialty = "Kinesiología", roles = listOf("administrator")))
@@ -105,7 +102,7 @@ class UserPatientSpecialtyServicesTest {
         }
 
         @Test
-        fun `getAppUserById y getAppUserByEmail`() {
+        fun `getAppUserById and getAppUserByEmail`() {
             val doc = Fixtures.doctor(10)
             `when`(users.findById(10L)).thenReturn(Optional.of(doc))
             `when`(users.findById(11L)).thenReturn(Optional.empty())
@@ -117,7 +114,7 @@ class UserPatientSpecialtyServicesTest {
         }
 
         @Test
-        fun `deleteUserById`() {
+        fun `deleteUserById deletes existing users only`() {
             val doc = Fixtures.doctor(10)
             `when`(users.findById(10L)).thenReturn(Optional.of(doc))
             `when`(users.findById(11L)).thenReturn(Optional.empty())
@@ -128,7 +125,7 @@ class UserPatientSpecialtyServicesTest {
         }
 
         @Test
-        fun `addSpecialtyToUser valida usuario y especialidad`() {
+        fun `addSpecialtyToUser validates user and specialty`() {
             val doc = Fixtures.doctor(10)
             `when`(users.findById(10L)).thenReturn(Optional.of(doc))
             `when`(users.findById(11L)).thenReturn(Optional.empty())
@@ -141,13 +138,13 @@ class UserPatientSpecialtyServicesTest {
         }
 
         @Test
-        fun `updateUser devuelve null si no existe`() {
+        fun `updateUser returns null when missing`() {
             `when`(users.findById(10L)).thenReturn(Optional.empty())
             assertThat(service.updateUser(10L, EditAppUserRequest("a", null, null))).isNull()
         }
 
         @Test
-        fun `updateUser recorta campos y cambia especialidad y roles`() {
+        fun `updateUser trims fields and changes specialty and roles`() {
             val doc = Fixtures.doctor(10)
             `when`(users.findById(10L)).thenReturn(Optional.of(doc))
             `when`(specialtyService.getSpecialtyByName("Kinesiología")).thenReturn(kine)
@@ -164,7 +161,7 @@ class UserPatientSpecialtyServicesTest {
         }
 
         @Test
-        fun `updateUser con especialidad vacia la borra y roles invalidos no cambian nada`() {
+        fun `updateUser with a blank specialty clears it and invalid roles change nothing`() {
             val doc = Fixtures.doctor(10, specialty = kine)
             `when`(users.findById(10L)).thenReturn(Optional.of(doc))
 
@@ -174,8 +171,6 @@ class UserPatientSpecialtyServicesTest {
             assertThat(updated.roles).containsExactly(Fixtures.doctorRole)
         }
     }
-
-    // ───────────────────────── PatientService ─────────────────────────
 
     @Nested
     inner class Patients {
@@ -192,7 +187,7 @@ class UserPatientSpecialtyServicesTest {
         }
 
         @Test
-        fun `createPatient con doctores los busca por id`() {
+        fun `createPatient with doctors looks them up by id`() {
             val doc = Fixtures.doctor(10)
             `when`(users.findAllById(listOf(10L))).thenReturn(listOf(doc))
 
@@ -203,14 +198,14 @@ class UserPatientSpecialtyServicesTest {
         }
 
         @Test
-        fun `createPatient sin doctores queda sin asignar`() {
+        fun `createPatient without doctors leaves it unassigned`() {
             val p = service.createPatient(CreatePatientRequest("Juan", "Pérez", "11"))
             assertThat(p.doctors).isEmpty()
             assertThat(p.status).isEqualTo(PatientStatus.PENDING)
         }
 
         @Test
-        fun `getPatientById y deletePatientById`() {
+        fun `getPatientById and deletePatientById`() {
             val p = Fixtures.patient(100)
             `when`(patients.findById(100L)).thenReturn(Optional.of(p))
             `when`(patients.findById(101L)).thenReturn(Optional.empty())
@@ -223,7 +218,7 @@ class UserPatientSpecialtyServicesTest {
         }
 
         @Test
-        fun `removeDoctorFromPatient devuelve false si el doctor no existe`() {
+        fun `removeDoctorFromPatient returns false when the doctor does not exist`() {
             `when`(patients.existsById(100L)).thenReturn(true)
             `when`(users.existsById(10L)).thenReturn(false)
 
@@ -231,8 +226,6 @@ class UserPatientSpecialtyServicesTest {
             verify(patients, never()).removeDoctorFromPatient(100L, 10L)
         }
     }
-
-    // ───────────────────────── SpecialtyService ─────────────────────────
 
     @Nested
     inner class Specialties {
@@ -247,19 +240,19 @@ class UserPatientSpecialtyServicesTest {
         }
 
         @Test
-        fun `createSpecialty devuelve null si el nombre ya existe`() {
+        fun `createSpecialty returns null when the name already exists`() {
             `when`(repo.findByName("Kinesiología")).thenReturn(kine)
             assertThat(service.createSpecialty(CreateSpecialtyRequest("Kinesiología"))).isNull()
             verify(repo, never()).save(mAny<Specialty>())
         }
 
         @Test
-        fun `createSpecialty guarda una nueva`() {
+        fun `createSpecialty saves a new one`() {
             assertThat(service.createSpecialty(CreateSpecialtyRequest("Nueva"))!!.name).isEqualTo("Nueva")
         }
 
         @Test
-        fun `getSpecialtyById y getAllSpecialties`() {
+        fun `getSpecialtyById and getAllSpecialties`() {
             `when`(repo.findById(1L)).thenReturn(Optional.of(kine))
             `when`(repo.findById(2L)).thenReturn(Optional.empty())
             `when`(repo.findAll()).thenReturn(listOf(kine))
@@ -270,13 +263,13 @@ class UserPatientSpecialtyServicesTest {
         }
 
         @Test
-        fun `updateSpecialty devuelve null si no existe`() {
+        fun `updateSpecialty returns null when missing`() {
             `when`(repo.findById(1L)).thenReturn(Optional.empty())
             assertThat(service.updateSpecialty(1L, EditSpecialtyRequest("x"))).isNull()
         }
 
         @Test
-        fun `updateSpecialty renombra conservando el id`() {
+        fun `updateSpecialty renames keeping the id`() {
             `when`(repo.findById(1L)).thenReturn(Optional.of(kine))
 
             val updated = service.updateSpecialty(1L, EditSpecialtyRequest("Kinesiología Deportiva"))!!
@@ -286,7 +279,7 @@ class UserPatientSpecialtyServicesTest {
         }
 
         @Test
-        fun `updateSpecialty sin nombre o con el mismo no chequea duplicados`() {
+        fun `updateSpecialty without a name or with the same name skips the duplicate check`() {
             `when`(repo.findById(1L)).thenReturn(Optional.of(kine))
 
             assertThat(service.updateSpecialty(1L, EditSpecialtyRequest(null))!!.name).isEqualTo("Kinesiología")
@@ -295,7 +288,7 @@ class UserPatientSpecialtyServicesTest {
         }
 
         @Test
-        fun `updateSpecialty rechaza un nombre ya usado por otra`() {
+        fun `updateSpecialty rejects a name used by another specialty`() {
             `when`(repo.findById(1L)).thenReturn(Optional.of(kine))
             `when`(repo.findByName("Fono")).thenReturn(Fixtures.specialty(2, "Fono"))
 

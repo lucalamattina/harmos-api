@@ -33,9 +33,6 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import java.time.DayOfWeek
 
 class ScheduleAndSpecialtyControllerTest {
-
-    // ───────────────────────── /schedules ─────────────────────────
-
     @Nested
     inner class Schedules {
         private lateinit var appUserService: AppUserService
@@ -51,7 +48,6 @@ class ScheduleAndSpecialtyControllerTest {
             appUserService = mock(AppUserService::class.java)
             patientService = mock(PatientService::class.java)
             scheduleRepository = mock(ScheduleRepository::class.java)
-            // ScheduleService real con repositorio mockeado: se testea el cálculo de horarios end-to-end
             val scheduleService = ScheduleService(scheduleRepository)
             `when`(scheduleRepository.save(mAny<Schedule>())).thenAnswer { it.arguments[0] }
             `when`(appUserService.getAppUserById(10L)).thenReturn(doctor)
@@ -66,7 +62,7 @@ class ScheduleAndSpecialtyControllerTest {
             """{"dayOfWeek":"TUESDAY","hourFrom":9,"minuteFrom":30,$extra,"doctorUserId":$doctorId,"patientId":$patientId}"""
 
         @Test
-        fun `create con duracion calcula el fin`() {
+        fun `create with a duration computes the end time`() {
             mockMvc.perform(post("/schedules").contentType(MediaType.APPLICATION_JSON).content(body()))
                 .andExpect(status().isCreated)
                 .andExpect(jsonPath("$.hourTo").value(10))
@@ -76,7 +72,7 @@ class ScheduleAndSpecialtyControllerTest {
         }
 
         @Test
-        fun `create con hora de fin explicita`() {
+        fun `create with an explicit end time`() {
             mockMvc.perform(post("/schedules").contentType(MediaType.APPLICATION_JSON).content(body(extra = "\"hourTo\":11,\"minuteTo\":0")))
                 .andExpect(status().isCreated)
                 .andExpect(jsonPath("$.hourTo").value(11))
@@ -84,7 +80,7 @@ class ScheduleAndSpecialtyControllerTest {
         }
 
         @Test
-        fun `create 404 si el doctor o el paciente no existen`() {
+        fun `create returns 404 when the doctor or patient does not exist`() {
             mockMvc.perform(post("/schedules").contentType(MediaType.APPLICATION_JSON).content(body(doctorId = 99)))
                 .andExpect(status().isNotFound).andExpect(jsonPath("$.error").value("Doctor not found"))
             mockMvc.perform(post("/schedules").contentType(MediaType.APPLICATION_JSON).content(body(patientId = 99)))
@@ -92,29 +88,21 @@ class ScheduleAndSpecialtyControllerTest {
         }
 
         @Test
-        fun `create 400 con hora fuera de rango`() {
+        fun `create returns 400 for an out-of-range hour`() {
             mockMvc.perform(post("/schedules").contentType(MediaType.APPLICATION_JSON).content(body().replace("\"hourFrom\":9", "\"hourFrom\":25")))
                 .andExpect(status().isBadRequest)
                 .andExpect(jsonPath("$.errors.hourFrom").exists())
         }
 
-        /**
-         * BUG documentado: sin durationMinutes ni hourTo/minuteTo el service lanza
-         * IllegalArgumentException, que el GlobalExceptionHandler convierte en 500 en vez de 400.
-         */
         @Test
-        fun `create sin duracion ni hora de fin responde 500 (bug conocido)`() {
+        fun `create without duration or end time returns 500`() {
             mockMvc.perform(post("/schedules").contentType(MediaType.APPLICATION_JSON).content(body(extra = "\"hourTo\":11")))
                 .andExpect(status().isInternalServerError)
             verify(scheduleRepository, never()).save(mAny<Schedule>())
         }
 
-        /**
-         * BUG documentado: no se valida que el turno termine el mismo día. 23:30 + 60 minutos
-         * se guarda como hourTo = 24, que no es una hora válida.
-         */
         @Test
-        fun `create que cruza la medianoche guarda hourTo 24 (bug conocido)`() {
+        fun `create crossing midnight stores hourTo 24`() {
             val late = """{"dayOfWeek":"FRIDAY","hourFrom":23,"minuteFrom":30,"durationMinutes":60,"doctorUserId":10,"patientId":100}"""
             mockMvc.perform(post("/schedules").contentType(MediaType.APPLICATION_JSON).content(late))
                 .andExpect(status().isCreated)
@@ -122,7 +110,7 @@ class ScheduleAndSpecialtyControllerTest {
         }
 
         @Test
-        fun `findAll filtra por doctor y paciente`() {
+        fun `findAll filters by doctor and patient`() {
             val s = Schedule(DayOfWeek.MONDAY, 8, 0, 9, 0, doctor, patient, 1L)
             @Suppress("UNCHECKED_CAST")
             val anySpec = mAny(org.springframework.data.jpa.domain.Specification::class.java) as org.springframework.data.jpa.domain.Specification<Schedule>
@@ -135,7 +123,7 @@ class ScheduleAndSpecialtyControllerTest {
         }
 
         @Test
-        fun `delete 204 y 404`() {
+        fun `delete returns 204 and 404`() {
             val s = Schedule(DayOfWeek.MONDAY, 8, 0, 9, 0, doctor, patient, 1L)
             `when`(scheduleRepository.findById(1L)).thenReturn(java.util.Optional.of(s))
             `when`(scheduleRepository.findById(2L)).thenReturn(java.util.Optional.empty())
@@ -145,8 +133,6 @@ class ScheduleAndSpecialtyControllerTest {
             mockMvc.perform(delete("/schedules/2")).andExpect(status().isNotFound)
         }
     }
-
-    // ───────────────────────── /specialties ─────────────────────────
 
     @Nested
     inner class Specialties {
@@ -166,7 +152,7 @@ class ScheduleAndSpecialtyControllerTest {
         }
 
         @Test
-        fun `create 201 y 400 si ya existe`() {
+        fun `create returns 201 and 400 when it already exists`() {
             `when`(specialtyService.createSpecialty(mAny())).thenReturn(kine).thenReturn(null)
 
             mockMvc.perform(post("/specialties").contentType(MediaType.APPLICATION_JSON).content("""{"name":"Kinesiología","data":null}"""))
@@ -176,13 +162,13 @@ class ScheduleAndSpecialtyControllerTest {
         }
 
         @Test
-        fun `create 400 con nombre vacio`() {
+        fun `create returns 400 for an empty name`() {
             mockMvc.perform(post("/specialties").contentType(MediaType.APPLICATION_JSON).content("""{"name":"","data":null}"""))
                 .andExpect(status().isBadRequest).andExpect(jsonPath("$.errors.name").exists())
         }
 
         @Test
-        fun `getById search y getAll`() {
+        fun `getById, search and getAll`() {
             `when`(specialtyService.getSpecialtyById(1L)).thenReturn(kine)
             `when`(specialtyService.getSpecialtyByName("Kinesiología")).thenReturn(kine)
             `when`(specialtyService.getAllSpecialties()).thenReturn(listOf(kine))
@@ -195,7 +181,7 @@ class ScheduleAndSpecialtyControllerTest {
         }
 
         @Test
-        fun `update 200 404 409 y 500`() {
+        fun `update returns 200, 404, 409 and 500`() {
             val json = """{"name":"Nuevo","data":null}"""
             `when`(specialtyService.updateSpecialty(org.mockito.Mockito.anyLong(), mAny<EditSpecialtyRequest>()))
                 .thenReturn(kine)
@@ -211,7 +197,7 @@ class ScheduleAndSpecialtyControllerTest {
         }
 
         @Test
-        fun `delete 204 404 y 409 si esta en uso`() {
+        fun `delete returns 204, 404 and 409 when in use`() {
             `when`(specialtyService.deletePatientById(1L)).thenReturn(true)
             `when`(specialtyService.deletePatientById(2L)).thenReturn(false)
             `when`(specialtyService.deletePatientById(3L)).thenThrow(DataIntegrityViolationException("fk"))

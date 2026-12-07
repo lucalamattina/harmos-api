@@ -21,14 +21,12 @@ import javax.mail.internet.MimeMessage
 import javax.mail.internet.MimeMultipart
 
 class EmailServiceTest {
-
     private lateinit var mailSender: JavaMailSender
     private lateinit var service: EmailService
 
     @BeforeEach
     fun setUp() {
         mailSender = mock(JavaMailSender::class.java)
-        // MimeMessage real para poder inspeccionar destinatario, asunto y cuerpo
         `when`(mailSender.createMimeMessage()).thenAnswer { MimeMessage(Session.getInstance(Properties())) }
         service = EmailService(mailSender)
     }
@@ -36,13 +34,12 @@ class EmailServiceTest {
     private fun htmlBody(message: MimeMessage): String {
         message.saveChanges()
         val multipart = message.content as MimeMultipart
-        // MimeMessageHelper(multipart=true) anida: mixed -> related -> body
         val related = multipart.getBodyPart(0).content as MimeMultipart
         return related.getBodyPart(0).content as String
     }
 
     @Test
-    fun `sendEmail arma el mensaje con destinatario asunto y cuerpo`() {
+    fun `sendEmail builds the message with recipient, subject and body`() {
         val template = EmailTemplate("Asunto", "<b>Hola</b>", isHtml = true)
 
         service.sendEmail("doc@harmos.com", template)
@@ -56,7 +53,7 @@ class EmailServiceTest {
     }
 
     @Test
-    fun `sendEmail propaga errores del servidor de mail`() {
+    fun `sendEmail propagates mail server errors`() {
         doThrow(MailSendException("smtp caído")).`when`(mailSender).send(any(MimeMessage::class.java))
 
         assertThatThrownBy { service.sendEmail("a@b.com", EmailTemplate("s", "b")) }
@@ -64,14 +61,14 @@ class EmailServiceTest {
     }
 
     @Test
-    fun `sendBatch no hace nada con lista vacia`() {
+    fun `sendBatch does nothing for an empty list`() {
         service.sendBatch(emptyList(), EmailTemplate("s", "b"))
 
         verifyNoInteractions(mailSender)
     }
 
     @Test
-    fun `sendBatch manda un unico send con un mensaje por destinatario`() {
+    fun `sendBatch sends once with one message per recipient`() {
         val recipients = listOf("a@x.com", "b@x.com", "c@x.com")
 
         service.sendBatch(recipients, EmailTemplate("Anuncio", "cuerpo", isHtml = false))
@@ -85,7 +82,7 @@ class EmailServiceTest {
     }
 
     @Test
-    fun `sendPasswordResetEmail usa el template de reset con el link`() {
+    fun `sendPasswordResetEmail uses the reset template with the link`() {
         val link = "http://localhost:3000/reset-password?token=abc"
 
         service.sendPasswordResetEmail("u@x.com", link)

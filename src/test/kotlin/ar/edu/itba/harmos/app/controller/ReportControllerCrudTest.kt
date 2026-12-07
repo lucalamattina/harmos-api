@@ -41,9 +41,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers.status
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import org.springframework.web.multipart.MultipartFile
 
-/** Lectura, edición, borrado y archivo de reportes: autenticación, permisos y validaciones. */
 class ReportControllerCrudTest {
-
     private lateinit var reportService: ReportService
     private lateinit var cloudinaryService: CloudinaryService
     private lateinit var appUserService: AppUserService
@@ -51,8 +49,8 @@ class ReportControllerCrudTest {
 
     private val kine = Fixtures.specialty(1)
     private val author = Fixtures.doctor(10, specialty = kine)
-    private val colleague = Fixtures.doctor(11)        // atiende al paciente pero no es autor
-    private val outsider = Fixtures.doctor(12)         // no tiene relación con el paciente
+    private val colleague = Fixtures.doctor(11)
+    private val outsider = Fixtures.doctor(12)
     private val admin = Fixtures.admin(1)
     private val patient = Fixtures.patient(100, mutableListOf(author, colleague))
     private val report = Fixtures.report(50, author, patient, kine)
@@ -65,7 +63,6 @@ class ReportControllerCrudTest {
         listOf(author, colleague, outsider, admin).forEach { `when`(appUserService.getAppUserById(it.id)).thenReturn(it) }
         `when`(reportService.isAdmin(mAny())).thenAnswer { (it.arguments[0] as AppUser).id == admin.id }
         `when`(reportService.getReportById(50L)).thenReturn(report)
-        // ReportResponse arma la info del archivo con CloudinaryService: valores no nulos
         `when`(cloudinaryService.extractPublicId(anyString())).thenReturn("harmos/reports/informe_123.pdf")
         `when`(cloudinaryService.extractFilenameFromUrl(anyString())).thenReturn("informe.pdf")
         `when`(cloudinaryService.getDownloadUrl(anyString(), nullable(String::class.java), nullable(String::class.java))).thenReturn("https://dl")
@@ -82,29 +79,27 @@ class ReportControllerCrudTest {
     private fun pdf(name: String = "nuevo.pdf", size: Int = 2048, type: String = "application/pdf") =
         MockMultipartFile("file", name, type, ByteArray(size) { 1 })
 
-    // ───────────────────────── GET /reports/{id} ─────────────────────────
-
     @Nested
     inner class GetById {
         @Test
-        fun `401 sin usuario`() {
+        fun `returns 401 without an authenticated user`() {
             mockMvc.perform(get("/reports/50")).andExpect(status().isUnauthorized)
         }
 
         @Test
-        fun `400 con id no positivo`() {
+        fun `returns 400 for a non-positive id`() {
             Fixtures.authenticateAs(author)
             mockMvc.perform(get("/reports/0")).andExpect(status().isBadRequest)
         }
 
         @Test
-        fun `404 si no existe`() {
+        fun `returns 404 when it does not exist`() {
             Fixtures.authenticateAs(author)
             mockMvc.perform(get("/reports/51")).andExpect(status().isNotFound)
         }
 
         @Test
-        fun `403 para un doctor sin relacion con el paciente`() {
+        fun `returns 403 for a doctor unrelated to the patient`() {
             Fixtures.authenticateAs(outsider)
             mockMvc.perform(get("/reports/50"))
                 .andExpect(status().isForbidden)
@@ -112,7 +107,7 @@ class ReportControllerCrudTest {
         }
 
         @Test
-        fun `200 para autor, colega del paciente y admin`() {
+        fun `returns 200 for the author, the patient's other doctors and an admin`() {
             for (u in listOf(author, colleague, admin)) {
                 Fixtures.authenticateAs(u)
                 mockMvc.perform(get("/reports/50"))
@@ -123,32 +118,30 @@ class ReportControllerCrudTest {
         }
 
         @Test
-        fun `500 si el service falla`() {
+        fun `returns 500 when the service fails`() {
             `when`(reportService.getReportById(52L)).thenThrow(RuntimeException("db"))
             Fixtures.authenticateAs(author)
             mockMvc.perform(get("/reports/52")).andExpect(status().isInternalServerError)
         }
     }
 
-    // ───────────────────────── PUT /reports/{id} ─────────────────────────
-
     @Nested
     inner class Update {
         @Test
-        fun `401 sin usuario y 400 id invalido`() {
+        fun `returns 401 without a user and 400 for an invalid id`() {
             mockMvc.perform(putMultipart(50).param("title", "x")).andExpect(status().isUnauthorized)
             Fixtures.authenticateAs(author)
             mockMvc.perform(putMultipart(-1).param("title", "x")).andExpect(status().isBadRequest)
         }
 
         @Test
-        fun `404 si no existe`() {
+        fun `returns 404 when it does not exist`() {
             Fixtures.authenticateAs(author)
             mockMvc.perform(putMultipart(51).param("title", "x")).andExpect(status().isNotFound)
         }
 
         @Test
-        fun `403 si no es el autor aunque atienda al paciente`() {
+        fun `returns 403 when the user is not the author even if assigned to the patient`() {
             Fixtures.authenticateAs(colleague)
             mockMvc.perform(putMultipart(50).param("title", "x"))
                 .andExpect(status().isForbidden)
@@ -157,7 +150,7 @@ class ReportControllerCrudTest {
         }
 
         @Test
-        fun `400 con errores por campo`() {
+        fun `returns 400 with field-keyed errors`() {
             Fixtures.authenticateAs(author)
             mockMvc.perform(
                 putMultipart(50).file(pdf(name = "virus.exe", type = "application/octet-stream"))
@@ -171,7 +164,7 @@ class ReportControllerCrudTest {
         }
 
         @Test
-        fun `400 si el titulo supera 255`() {
+        fun `returns 400 when the title exceeds 255 characters`() {
             Fixtures.authenticateAs(author)
             mockMvc.perform(putMultipart(50).param("title", "x".repeat(256)))
                 .andExpect(status().isBadRequest)
@@ -179,7 +172,7 @@ class ReportControllerCrudTest {
         }
 
         @Test
-        fun `400 si no se manda ningun campo`() {
+        fun `returns 400 when no field is sent`() {
             Fixtures.authenticateAs(author)
             mockMvc.perform(putMultipart(50))
                 .andExpect(status().isBadRequest)
@@ -187,7 +180,7 @@ class ReportControllerCrudTest {
         }
 
         @Test
-        fun `200 para el autor con titulo recortado`() {
+        fun `returns 200 for the author and trims the title`() {
             Fixtures.authenticateAs(author)
             `when`(reportService.updateReport(anyLong(), mAny(), mAny(), nullable(MultipartFile::class.java))).thenReturn(report)
 
@@ -200,7 +193,7 @@ class ReportControllerCrudTest {
         }
 
         @Test
-        fun `200 para el admin aunque no sea el autor, con archivo nuevo`() {
+        fun `returns 200 for an admin who is not the author, with a new file`() {
             Fixtures.authenticateAs(admin)
             `when`(reportService.updateReport(anyLong(), mAny(), mAny(), nullable(MultipartFile::class.java))).thenReturn(report)
 
@@ -214,7 +207,7 @@ class ReportControllerCrudTest {
             "runtime,500",
             "nullResult,500"
         )
-        fun `traduce errores del service a status`(kind: String, expected: Int) {
+        fun `maps service errors to status codes`(kind: String, expected: Int) {
             Fixtures.authenticateAs(author)
             val stub = `when`(reportService.updateReport(anyLong(), mAny(), mAny(), nullable(MultipartFile::class.java)))
             when (kind) {
@@ -229,12 +222,10 @@ class ReportControllerCrudTest {
         }
     }
 
-    // ───────────────────────── DELETE /reports/{id} ─────────────────────────
-
     @Nested
     inner class Delete {
         @Test
-        fun `401 400 404`() {
+        fun `returns 401, 400 and 404`() {
             mockMvc.perform(delete("/reports/50")).andExpect(status().isUnauthorized)
             Fixtures.authenticateAs(author)
             mockMvc.perform(delete("/reports/0")).andExpect(status().isBadRequest)
@@ -242,14 +233,14 @@ class ReportControllerCrudTest {
         }
 
         @Test
-        fun `403 si no es el autor`() {
+        fun `returns 403 when the user is not the author`() {
             Fixtures.authenticateAs(colleague)
             mockMvc.perform(delete("/reports/50")).andExpect(status().isForbidden)
             verify(reportService, never()).deleteReport(anyLong(), mAny())
         }
 
         @Test
-        fun `200 si borra y 500 si el service no pudo`() {
+        fun `returns 200 when deleted and 500 when the service could not delete`() {
             Fixtures.authenticateAs(author)
             `when`(reportService.deleteReport(org.mockito.Mockito.eq(50L), mAny())).thenReturn(true)
             mockMvc.perform(delete("/reports/50")).andExpect(status().isOk)
@@ -260,19 +251,17 @@ class ReportControllerCrudTest {
         }
 
         @Test
-        fun `500 si el service lanza`() {
+        fun `returns 500 when the service throws`() {
             Fixtures.authenticateAs(author)
             `when`(reportService.deleteReport(org.mockito.Mockito.eq(50L), mAny())).thenThrow(RuntimeException("db"))
             mockMvc.perform(delete("/reports/50")).andExpect(status().isInternalServerError)
         }
     }
 
-    // ───────────────────────── GET /reports/{id}/file ─────────────────────────
-
     @Nested
     inner class File {
         @Test
-        fun `401 400 404 403`() {
+        fun `returns 401, 400, 404 and 403`() {
             mockMvc.perform(get("/reports/50/file")).andExpect(status().isUnauthorized)
             Fixtures.authenticateAs(outsider)
             mockMvc.perform(get("/reports/0/file")).andExpect(status().isBadRequest)
@@ -281,7 +270,7 @@ class ReportControllerCrudTest {
         }
 
         @Test
-        fun `404 si el reporte no tiene archivo`() {
+        fun `returns 404 when the report has no file`() {
             `when`(reportService.getReportById(53L)).thenReturn(Fixtures.report(53, author, patient, fileUrl = ""))
             Fixtures.authenticateAs(author)
             mockMvc.perform(get("/reports/53/file"))
@@ -290,7 +279,7 @@ class ReportControllerCrudTest {
         }
 
         @Test
-        fun `500 si no se puede extraer el public id`() {
+        fun `returns 500 when the public id cannot be extracted`() {
             Fixtures.authenticateAs(author)
             `when`(cloudinaryService.extractPublicId(anyString())).thenReturn("")
             `when`(cloudinaryService.extractFilenameFromUrl(anyString())).thenReturn("x.pdf")
@@ -298,7 +287,7 @@ class ReportControllerCrudTest {
         }
 
         @Test
-        fun `200 con la info del archivo para un colega`() {
+        fun `returns 200 with file info for a colleague doctor`() {
             Fixtures.authenticateAs(colleague)
             `when`(cloudinaryService.extractPublicId(report.fileUrl)).thenReturn("harmos/reports/informe_123.pdf")
             `when`(cloudinaryService.extractFilenameFromUrl(report.fileUrl)).thenReturn("informe.pdf")
@@ -315,14 +304,12 @@ class ReportControllerCrudTest {
         }
 
         @Test
-        fun `500 si Cloudinary lanza`() {
+        fun `returns 500 when Cloudinary throws`() {
             Fixtures.authenticateAs(admin)
             `when`(cloudinaryService.extractPublicId(anyString())).thenThrow(RuntimeException("x"))
             mockMvc.perform(get("/reports/50/file")).andExpect(status().isInternalServerError)
         }
     }
-
-    // ───────────────────────── listados ─────────────────────────
 
     @Nested
     inner class Listing {
@@ -342,25 +329,25 @@ class ReportControllerCrudTest {
             "/reports/all,patientId,0", "/reports/all,specialtyId,-1", "/reports/all,doctorId,0",
             "/reports/all,page,-1", "/reports/all,size,0", "/reports/all,size,101"
         )
-        fun `400 con parametros invalidos`(path: String, param: String, value: String) {
+        fun `returns 400 for invalid parameters`(path: String, param: String, value: String) {
             Fixtures.authenticateAs(author)
             mockMvc.perform(get(path).param(param, value)).andExpect(status().isBadRequest)
         }
 
         @Test
-        fun `400 con filtro de titulo demasiado largo`() {
+        fun `returns 400 when the title filter is too long`() {
             Fixtures.authenticateAs(author)
             mockMvc.perform(get("/reports").param("title", "x".repeat(256))).andExpect(status().isBadRequest)
             mockMvc.perform(get("/reports/all").param("title", "x".repeat(256))).andExpect(status().isBadRequest)
         }
 
         @Test
-        fun `GET reports 401 sin usuario`() {
+        fun `GET reports returns 401 without a user`() {
             mockMvc.perform(get("/reports")).andExpect(status().isUnauthorized)
         }
 
         @Test
-        fun `GET reports vacio explica los filtros aplicados`() {
+        fun `GET reports empty result lists the applied filters`() {
             Fixtures.authenticateAs(author)
             stubDoctorPage(Page.empty())
 
@@ -371,14 +358,14 @@ class ReportControllerCrudTest {
         }
 
         @Test
-        fun `GET reports vacio sin filtros`() {
+        fun `GET reports empty without filters`() {
             Fixtures.authenticateAs(author)
             stubDoctorPage(Page.empty())
             mockMvc.perform(get("/reports")).andExpect(jsonPath("$.message").value("No se encontraron reportes"))
         }
 
         @Test
-        fun `GET reports con resultados devuelve la pagina`() {
+        fun `GET reports with results returns the page`() {
             Fixtures.authenticateAs(author)
             stubDoctorPage(PageImpl(listOf(report), PageRequest.of(0, 1), 3))
 
@@ -391,7 +378,7 @@ class ReportControllerCrudTest {
         }
 
         @Test
-        fun `GET reports traduce IllegalArgumentException a 400 y otras a 500`() {
+        fun `GET reports maps IllegalArgumentException to 400 and other errors to 500`() {
             Fixtures.authenticateAs(author)
             `when`(
                 reportService.getReportsForDoctorPaginated(
@@ -405,7 +392,7 @@ class ReportControllerCrudTest {
         }
 
         @Test
-        fun `GET reports all para admin con resultados y vacio con filtros`() {
+        fun `GET reports all for an admin with results and empty with filters`() {
             Fixtures.authenticateAs(admin)
             `when`(
                 reportService.getAllReportsPaginated(
@@ -422,7 +409,7 @@ class ReportControllerCrudTest {
         }
 
         @Test
-        fun `GET reports all vacio sin filtros`() {
+        fun `GET reports all empty without filters`() {
             Fixtures.authenticateAs(admin)
             `when`(
                 reportService.getAllReportsPaginated(
