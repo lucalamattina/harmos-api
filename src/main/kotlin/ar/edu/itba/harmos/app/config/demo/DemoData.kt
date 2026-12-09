@@ -110,6 +110,8 @@ object DemoData {
         session45(MONDAY, 16, "coterapeuta", "p12"),
         hour(MONDAY, 11, "to1", "p1"),
         hour(THURSDAY, 10, "to1", "p8"),
+        // Renata ya fue dada de alta pero su turno sigue en la agenda: en el guion la directora lo borra.
+        hour(THURSDAY, 11, "to1", "p14"),
         hour(TUESDAY, 10, "to2", "p4"),
         hour(WEDNESDAY, 16, "to2", "p11"),
         hour(FRIDAY, 11, "to2", "p15"),
