@@ -2,7 +2,16 @@
 
 Copiá y pegá desde acá para no tipear en vivo.
 
-## Paso 2: terapeuta nueva (Panel de administración → Nuevo Usuario)
+## Paso 1: anuncio que se borra
+
+`Jornada de juego inclusivo en la plaza del barrio`
+
+## Paso 2: especialidades (Panel de Administración → Especialidades)
+
+- **Nueva:** `Musicoterapia`
+- **Renombrar:** Kinesiología → `Kinesiología pediátrica`
+
+## Paso 2: terapeuta nueva (Panel de Administración → Usuarios → Nuevo Usuario)
 
 | Campo | Valor |
 |---|---|
@@ -14,25 +23,27 @@ Copiá y pegá desde acá para no tipear en vivo.
 | Especialidad | Psicología |
 | Rol | Terapeuta |
 
-Especialidad de prueba (para crear y borrar): nombre `Musicoterapia`.
+## Paso 3: búsqueda y filtros (Pacientes)
 
-## Paso 3: paciente nuevo (Pacientes → Nuevo Paciente)
+- **Buscar por nombre:** `Aguirre`
+- **Estado:** Derivado · **Especialidad:** Fonoaudiología · **Terapeuta:** `Bianchi`
 
-| Campo | Valor |
-|---|---|
-| Nombre | `Benjamín` |
-| Apellido | `Ferrari` |
-| Teléfono | `11-5320-7781` |
-| Terapeutas | Camila Torres (Psicología) y Sofía Bianchi (Fonoaudiología) |
+## Paso 3: pacientes nuevos (Pacientes → Nuevo Paciente)
 
-## Paso 4: horarios (Horarios → clic en un hueco libre)
+| Nombre | Apellido | Teléfono | Terapeutas |
+|---|---|---|---|
+| `Benjamín` | `Ferrari` | `11-5320-7781` | Camila Torres (Psicología) y Sofía Bianchi (Fonoaudiología) |
+| `Julieta` | `Navarro` | `11-4732-9015` | Camila Torres (Psicología) |
+
+## Paso 4: agenda (Horarios)
+
+- **Borrar:** filtro Paciente `Aguirre` → turno del jueves 11:00 con Carolina Ruiz.
+- **Crear** (arrastrar sobre el hueco):
 
 | Turno | Día y hora | Terapeuta | Paciente |
 |---|---|---|---|
 | 1 | Martes 10:00 a 11:00 | Camila Torres | Benjamín Ferrari |
-| 2 | Jueves 10:00 a 10:45 | Sofía Bianchi | Benjamín Ferrari |
-
-Sofía Bianchi no tiene otros turnos martes ni jueves de 10 a 12.
+| 2 | Jueves 11:00 a 12:00 | Camila Torres | Julieta Navarro |
 
 ## Paso 5: anuncio (Anuncios → Nuevo Anuncio)
 
@@ -46,6 +57,11 @@ Sofía Bianchi no tiene otros turnos martes ni jueves de 10 a 12.
 
 `Harmos2026` (cumple 8+ caracteres, mayúscula, minúscula y número).
 
+## Paso 7: lo que no ve Camila
+
+- **Paciente ajeno:** buscar `Benítez` → ver Tomás Benítez.
+- **Momento técnico** (antes del informe bueno): Nuevo Informe con paciente Benjamín Ferrari y **Especialidad: Fonoaudiología** → en pantalla "No tienes permiso para realizar esta acción"; en F12 → Red, 403 con `{"error":"El doctor no tiene esta especialidad"}`.
+
 ## Paso 7: informe (Informes → Nuevo Informe, logueada como Camila)
 
 - **Título:** `Informe de admisión — Psicología`
@@ -53,13 +69,16 @@ Sofía Bianchi no tiene otros turnos martes ni jueves de 10 a 12.
 - **Especialidad:** Psicología
 - **Archivo:** `kit/informe-admision-ferrari.pdf`
 
-Momento técnico (antes del informe bueno): mismo formulario, pero con **Especialidad: Fonoaudiología** → en pantalla "No tienes permiso para realizar esta acción"; en F12 → Red, 403 con `{"error":"El doctor no tiene esta especialidad"}`.
+## Paso 8: informes que abre Sofía
 
-## Paso 8: corrección del admin (Informes → editar el informe de Camila)
+- **PDF:** `Informe de admisión — Psicología` (el de Camila).
+- **Word:** `Informe trimestral — Fonoaudiología — Oct 2026` (paciente Tomás Benítez).
 
-- **Título nuevo:** `Informe de admisión — Psicología (revisado)`
+## Paso 9: edición de Julieta (Pacientes → Navarro → Editar)
 
-## Paso 9: cierre con el jurado
+- **Agregar terapeuta:** Diego Sosa (Kinesiología pediátrica)
+
+## Paso 10: cierre con el jurado
 
 - **URL:** https://harmos-web-v2-72c3ed0dc563.herokuapp.com/ (QR en `qr-jurado.png`)
 - **Cuentas:** `jurado1@harmos.example.com`, `jurado2@harmos.example.com`, `jurado3@harmos.example.com`
