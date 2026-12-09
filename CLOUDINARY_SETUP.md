@@ -45,7 +45,7 @@ Cloudinary organizará automáticamente los archivos en la siguiente estructura:
 ```
 harmos/
 ├── announcements/         # Imágenes y archivos de anuncios
-└── reports/               # Imágenes médicas y documentos de reportes
+└── reports/               # Imágenes y documentos de reportes
 ```
 
 ### 5. Configuración de transformaciones automáticas
@@ -74,8 +74,8 @@ El servicio está configurado para aplicar las siguientes optimizaciones automá
 - `POST /announcements/{id}/files` - Subir archivos a un anuncio
 - `DELETE /announcements/{id}/files` - Eliminar archivo de un anuncio
 
-### Manejo de archivos en reportes médicos
-- `POST /reports/{id}/files` - Subir archivos médicos a un reporte
+### Manejo de archivos en reportes
+- `POST /reports/{id}/files` - Subir archivos a un reporte
 - `DELETE /reports/{id}/files` - Eliminar archivo de un reporte
 - `GET /reports/{id}/files` - Obtener archivos de un reporte con thumbnails
 
@@ -153,7 +153,7 @@ curl -X GET \
 
 ## Seguridad
 - Solo usuarios autenticados pueden subir archivos
-- Control de acceso granular para reportes médicos
+- Control de acceso granular para reportes
 - Validación de tipos de archivo
 - URLs firmadas para contenido privado (si se necesita en el futuro)
 
