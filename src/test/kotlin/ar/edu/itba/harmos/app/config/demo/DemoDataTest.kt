@@ -86,7 +86,7 @@ class DemoDataTest {
 
     @Test
     fun `schedules are weekdays between 08 00 and 20 00 lasting 45 or 60 minutes`() {
-        assertThat(DemoData.schedules.size).isBetween(25, 30)
+        assertThat(DemoData.schedules.size).isBetween(25, 31)
         DemoData.schedules.forEach { s ->
             assertThat(s.day).describedAs("$s").isNotIn(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)
             val from = minutes(s.hourFrom, s.minuteFrom)
@@ -122,6 +122,15 @@ class DemoDataTest {
                 val overlaps = minutes(s.hourFrom, s.minuteFrom) < minutes(12, 0) && minutes(s.hourTo, s.minuteTo) > minutes(10, 0)
                 assertThat(overlaps).describedAs("$s").isFalse()
             }
+    }
+
+    @Test
+    fun `renata aguirre, discharged, still has her thursday 11 turno with carolina ruiz for the delete step`() {
+        val renata = DemoData.patients.single { it.firstName == "Renata" && it.lastName == "Aguirre" }
+        assertThat(renata.status).isEqualTo(PatientStatus.DISCHARGED)
+        val turnos = DemoData.schedules.filter { it.patientKey == renata.key }
+        assertThat(turnos.map { listOf(it.day, it.hourFrom, it.hourTo, it.doctorKey) })
+            .containsExactly(listOf(DayOfWeek.THURSDAY, 11, 12, "to1"))
     }
 
     @Test
