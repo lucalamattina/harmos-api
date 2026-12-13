@@ -34,7 +34,6 @@ data class DemoNotification(val userKey: String, val message: String, val read: 
 
 /**
  * Datos fijos para la demo de la defensa de tesis. Todos los nombres son inventados.
- * Ver docs/superpowers/specs/2026-12-05-demo-defensa-design.md, sección 7.
  */
 object DemoData {
 
