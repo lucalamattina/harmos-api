@@ -1,64 +1,78 @@
 # Harmos API
 
-Este proyecto es la API backend de Harmos.
+API REST de Harmos, el sistema de gestión de pacientes, informes, horarios y anuncios para el equipo terapéutico de Harmos Asociación Civil. La consume el frontend [harmos-web](https://github.com/lucalamattina/harmos-web).
+
+## Tecnologías
+
+- Kotlin y Spring Boot 2.7 sobre Java 17
+- Spring Security con autenticación por JWT
+- Spring Data JPA con PostgreSQL (H2 en los tests)
+- Cloudinary para imágenes y archivos, entregados con URLs firmadas que vencen
+- Envío de mails por SMTP
+- Gradle, JUnit 5, Mockito y MockMvc
+
+## Estructura
+
+| Paquete | Contenido |
+|---|---|
+| `app/controller` | Endpoints REST |
+| `app/config` | Seguridad, CORS y carga de datos de demo |
+| `services` | Lógica de negocio |
+| `persistence` | Repositorios JPA |
+| `models` | Entidades |
+| `dtos` | Requests y responses |
+| `security` | Filtro JWT y resolución del usuario actual |
+
+El modelo de datos está en [docs/database-erd.md](docs/database-erd.md).
 
 ## Ejecutar localmente
 
-Para ejecutar la API localmente, sigue estos pasos:
+Requisitos: JDK 17 y Docker.
 
-1.  **Requisitos previos:** Asegúrate de tener instalado **Docker** y **Docker Compose** en tu sistema.
+1. Levantar PostgreSQL:
 
-2.  **Levantar la base de datos local:** Ejecuta el siguiente comando en la raíz del proyecto para iniciar la base de datos definida en `docker-compose.yml`:
+   ```bash
+   make start-db
+   ```
 
-    ```bash
-    make
-    ```
+   Crea la base `harmos-db` y el usuario `harmos-db-owner`, con la contraseña definida en `local-env/setup-db.sql`.
 
-3.  **Activar el perfil local:** Para que la aplicación utilice la base de datos local, debes activar el perfil `local`. Puedes hacerlo de las siguientes maneras:
+2. Definir las variables de entorno y levantar la API:
 
-    * **Desde tu IDE (IntelliJ IDEA, Eclipse, VSCode):**
-        * Ve a la configuración de ejecución/debug de tu aplicación Spring Boot.
-        * Busca la opción "Active profiles" (o similar).
-        * Escribe `local` en ese campo.
+   ```bash
+   export JDBC_DATABASE_URL='jdbc:postgresql://localhost:5432/harmos-db?user=harmos-db-owner&password=<contraseña>'
+   export JWT_SECRET=<un texto largo y aleatorio>
+   export REPOPULATE=true
+   ./gradlew bootRun
+   ```
 
-    * **Desde la línea de comandos (usando Gradle):**
-        * Ejecuta el siguiente comando para iniciar la aplicación con el perfil `local`:
+   La API queda en `http://localhost:8080/api`.
 
-            ```bash
-            ./gradlew bootRun -Dspring.profiles.active=local
-            ```
+### Variables de entorno
 
-    * **Mediante una variable de entorno:**
-        * **Linux/macOS:** Define la variable de entorno `SPRING_PROFILES_ACTIVE` antes de ejecutar la aplicación:
+| Variable | Obligatoria | Uso |
+|---|---|---|
+| `JDBC_DATABASE_URL` | Sí | Conexión a PostgreSQL |
+| `JWT_SECRET` | Sí | Firma de los tokens |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Para subir y ver archivos | Credenciales de Cloudinary |
+| `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD` | Para enviar mails | Servidor SMTP (por defecto Gmail, puerto 587) |
+| `FRONTEND_URL` | No | Origen permitido por CORS y base de los links de los mails. `http://localhost:3000` siempre está permitido |
+| `PORT` | No | Puerto HTTP (por defecto 8080) |
+| `REPOPULATE` | No | Con `true`, borra la base y carga los datos de demo al arrancar |
 
-            ```bash
-            export SPRING_PROFILES_ACTIVE=local
-            ./gradlew bootRun
-            ```
+### Datos de demo
 
-        * **Windows (Command Prompt):**
+Con `REPOPULATE=true`, al arrancar se cargan especialidades, usuarios, pacientes, horarios, anuncios, informes y notificaciones de ejemplo, definidos en `DemoData`. Todos los nombres son inventados. Los usuarios del equipo usan la contraseña `password`. Si Cloudinary no está disponible, los anuncios se cargan sin archivos y los informes con archivo se omiten.
 
-            ```bash
-            set SPRING_PROFILES_ACTIVE=local
-            gradlew.bat bootRun
-            ```
-
-## Ejecución Local
-
-Para ejecutar la aplicación con el perfil local:
+## Tests
 
 ```bash
-./gradlew bootRun --args='--spring.profiles.active=local'
+./gradlew test
 ```
 
-## Repoblación de la Base de Datos
+No necesitan base ni servicios externos: usan H2 en memoria y mocks.
 
-Para repoblar la base de datos con datos de prueba, modifica la variable `app.database.repopulate` en el archivo `src/main/resources/application.properties`:
+## Integración y deploy
 
-```properties
-app.database.repopulate=true
-```
-
-Esto limpiará la base de datos y la repoblará con datos de prueba al iniciar la aplicación.
-
-¡Listo! Con estos pasos, la API de Harmos debería estar ejecutándose localmente utilizando la base de datos configurada con Docker Compose y el perfil `local`.
+- GitHub Actions corre los tests en cada pull request y en cada push a `main`.
+- Heroku (`harmos-api-v2`) deploya `main` automáticamente cuando pasan los tests.
