@@ -117,14 +117,54 @@ class AnnouncementControllerTest {
 
     @Nested
     inner class Read {
+        @BeforeEach
+        fun authenticate() {
+            Fixtures.authenticateAs(admin)
+            `when`(announcementService.canView(mAny(), mAny())).thenReturn(true)
+        }
+
         @Test
-        fun `findAll paginates and forwards the specialties filter`() {
-            `when`(announcementService.searchAnnouncementsByPage(0, 10, listOf("Kine", "Fono")))
+        fun `findAll paginates and forwards the specialties filter with the current user`() {
+            `when`(announcementService.searchAnnouncementsVisibleTo(admin, 0, 10, listOf("Kine", "Fono")))
                 .thenReturn(PageImpl(listOf(Fixtures.announcement(1), Fixtures.announcement(2))))
 
             mockMvc.perform(get("/announcements").param("specialties", "Kine", "Fono"))
                 .andExpect(status().isOk)
                 .andExpect(jsonPath("$.content", hasSize<Any>(2)))
+        }
+
+        @Test
+        fun `findAll uses only the announcements visible to the current doctor`() {
+            Fixtures.authenticateAs(otherDoctor)
+            `when`(announcementService.searchAnnouncementsVisibleTo(otherDoctor, 0, 10, null))
+                .thenReturn(PageImpl(listOf(Fixtures.announcement(3))))
+
+            mockMvc.perform(get("/announcements"))
+                .andExpect(status().isOk)
+                .andExpect(jsonPath("$.content", hasSize<Any>(1)))
+                .andExpect(jsonPath("$.content[0].id").value(3))
+        }
+
+        @Test
+        fun `read endpoints return 401 without an authenticated user`() {
+            SecurityContextHolder.clearContext()
+            announcement()
+
+            mockMvc.perform(get("/announcements")).andExpect(status().isUnauthorized)
+            mockMvc.perform(get("/announcements/5")).andExpect(status().isUnauthorized)
+            mockMvc.perform(get("/announcements/5/files")).andExpect(status().isUnauthorized)
+        }
+
+        @Test
+        fun `getById and getAnnouncementFiles return 404 when the user cannot view the announcement`() {
+            Fixtures.authenticateAs(otherDoctor)
+            val a = announcement()
+            `when`(announcementService.canView(otherDoctor, a)).thenReturn(false)
+
+            mockMvc.perform(get("/announcements/5")).andExpect(status().isNotFound)
+            mockMvc.perform(get("/announcements/5/files"))
+                .andExpect(status().isNotFound)
+                .andExpect(jsonPath("$.error").value("Anuncio no encontrado"))
         }
 
         @Test

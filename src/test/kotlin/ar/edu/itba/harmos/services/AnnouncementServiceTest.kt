@@ -10,11 +10,13 @@ import ar.edu.itba.harmos.testutil.captor
 import ar.edu.itba.harmos.testutil.captureK
 import ar.edu.itba.harmos.testutil.listCaptor
 import ar.edu.itba.harmos.testutil.mAny
+import ar.edu.itba.harmos.testutil.mEq
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.anyList
+import org.mockito.Mockito.anyString
 import org.mockito.Mockito.doThrow
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
@@ -96,6 +98,56 @@ class AnnouncementServiceTest {
         service.searchAnnouncementsByPage(0, 10, listOf("Kinesiología"))
 
         verify(repo).findBySpecialtiesIn(ar.edu.itba.harmos.testutil.mEq(listOf("Kinesiología")), mAny())
+    }
+
+    @Test
+    fun `searchAnnouncementsVisibleTo lets an admin see everything and use the filter`() {
+        `when`(repo.findAll(mAny<Pageable>())).thenReturn(PageImpl(listOf(Fixtures.announcement())))
+
+        assertThat(service.searchAnnouncementsVisibleTo(Fixtures.admin(), 0, 10, null).content).hasSize(1)
+        service.searchAnnouncementsVisibleTo(Fixtures.admin(), 0, 10, listOf("Fonoaudiología"))
+
+        verify(repo).findBySpecialtiesIn(mEq(listOf("Fonoaudiología")), mAny())
+    }
+
+    @Test
+    fun `searchAnnouncementsVisibleTo restricts a doctor to their specialty plus general ones and ignores the requested filter`() {
+        val doctor = Fixtures.doctor(20, specialty = kine)
+        `when`(repo.findVisibleToSpecialty(anyString(), mAny())).thenReturn(PageImpl(emptyList()))
+
+        service.searchAnnouncementsVisibleTo(doctor, 1, 5, listOf("Fonoaudiología"))
+
+        val pageable = captor<Pageable>()
+        verify(repo).findVisibleToSpecialty(mEq("Kinesiología"), pageable.captureK())
+        assertThat(pageable.value.pageNumber).isEqualTo(1)
+        assertThat(pageable.value.sort.getOrderFor("date")!!.direction).isEqualTo(Sort.Direction.DESC)
+        verify(repo, never()).findAll(mAny<Pageable>())
+        verify(repo, never()).findBySpecialtiesIn(anyList(), mAny())
+    }
+
+    @Test
+    fun `searchAnnouncementsVisibleTo shows only general announcements to a doctor without specialty`() {
+        `when`(repo.findForAllSpecialties(mAny())).thenReturn(PageImpl(listOf(Fixtures.announcement())))
+
+        val page = service.searchAnnouncementsVisibleTo(Fixtures.doctor(21), 0, 10, listOf("Kinesiología"))
+
+        assertThat(page.content).hasSize(1)
+        verify(repo, never()).findAll(mAny<Pageable>())
+        verify(repo, never()).findBySpecialtiesIn(anyList(), mAny())
+    }
+
+    @Test
+    fun `canView allows admins, doctors of a targeted specialty, and everyone for general announcements`() {
+        `when`(specialtyService.getAllSpecialties()).thenReturn(listOf(kine, fono))
+        val targeted = Fixtures.announcement(specialties = mutableSetOf(kine))
+        val general = Fixtures.announcement(specialties = mutableSetOf(kine, fono))
+
+        assertThat(service.canView(Fixtures.admin(), targeted)).isTrue()
+        assertThat(service.canView(Fixtures.doctor(20, specialty = kine), targeted)).isTrue()
+        assertThat(service.canView(Fixtures.doctor(21, specialty = fono), targeted)).isFalse()
+        assertThat(service.canView(Fixtures.doctor(22), targeted)).isFalse()
+        assertThat(service.canView(Fixtures.doctor(21, specialty = fono), general)).isTrue()
+        assertThat(service.canView(Fixtures.doctor(22), general)).isTrue()
     }
 
     @Test

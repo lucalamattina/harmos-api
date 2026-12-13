@@ -4,6 +4,7 @@ import ar.edu.itba.harmos.dtos.requests.CreateAnnouncementRequest
 import ar.edu.itba.harmos.dtos.requests.EditAnnouncementRequest
 import ar.edu.itba.harmos.models.Announcement
 import ar.edu.itba.harmos.models.AppUser
+import ar.edu.itba.harmos.models.AppUserRole
 import ar.edu.itba.harmos.persistence.AnnouncementRepository
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
@@ -65,6 +66,25 @@ class AnnouncementService(
             announcementRepository.findBySpecialtiesIn(specialties, pageable)
         }
     }
+
+    fun searchAnnouncementsVisibleTo(appUser: AppUser, page: Int, offset: Int, specialties: List<String>?): Page<Announcement> {
+        if (isAdmin(appUser)) {
+            return searchAnnouncementsByPage(page, offset, specialties)
+        }
+        val pageable = PageRequest.of(page, offset, Sort.by(Sort.Direction.DESC, "date"))
+        val specialtyName = appUser.specialty?.name
+            ?: return announcementRepository.findForAllSpecialties(pageable)
+        return announcementRepository.findVisibleToSpecialty(specialtyName, pageable)
+    }
+
+    fun canView(appUser: AppUser, announcement: Announcement): Boolean {
+        if (isAdmin(appUser)) return true
+        val specialtyId = appUser.specialty?.id
+        if (specialtyId != null && announcement.specialties.any { it.id == specialtyId }) return true
+        return announcement.specialties.containsAll(specialtyService.getAllSpecialties())
+    }
+
+    private fun isAdmin(appUser: AppUser) = appUser.roles.any { it.role == AppUserRole.ADMINISTRATOR.roleName }
 
     fun searchAnnouncementsByCreatedByAndPage(createdBy: AppUser, page: Int, offset: Int): List<Announcement> {
         val pageable = PageRequest.of(page, offset, Sort.by(Sort.Direction.DESC, "date"))

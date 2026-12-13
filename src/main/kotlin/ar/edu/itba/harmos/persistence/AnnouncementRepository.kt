@@ -22,4 +22,26 @@ interface AnnouncementRepository : PagingAndSortingRepository<Announcement, Long
         )
     """)
     fun findBySpecialtiesIn(@Param("specialties") specialties: List<String>, pageable: Pageable): Page<Announcement>
+
+    @Query("""
+        SELECT a FROM Announcement a
+        WHERE EXISTS (
+            SELECT 1 FROM a.specialties s
+            WHERE s.name = :specialty
+        )
+        OR NOT EXISTS (
+            SELECT 1 FROM Specialty sp
+            WHERE sp NOT MEMBER OF a.specialties
+        )
+    """)
+    fun findVisibleToSpecialty(@Param("specialty") specialty: String, pageable: Pageable): Page<Announcement>
+
+    @Query("""
+        SELECT a FROM Announcement a
+        WHERE NOT EXISTS (
+            SELECT 1 FROM Specialty sp
+            WHERE sp NOT MEMBER OF a.specialties
+        )
+    """)
+    fun findForAllSpecialties(pageable: Pageable): Page<Announcement>
 }

@@ -232,4 +232,19 @@ class ServiceQueriesJpaTest {
         val page = announcementRepository.findBySpecialtiesIn(listOf(fono.name), PageRequest.of(0, 10, Sort.by("date")))
         assertThat(page.content.map { it.id }).containsExactly(a2.id).doesNotContain(a1.id)
     }
+
+    @Test
+    fun `findVisibleToSpecialty returns targeted and general announcements only`() {
+        val all = specialtyRepository.findAll().toMutableSet()
+        val forKine = em.persist(Announcement("Kine", "c", LocalDateTime.now(), mutableSetOf(kine), ana))
+        val forFono = em.persist(Announcement("Fono", "c", LocalDateTime.now(), mutableSetOf(fono), bruno))
+        val general = em.persist(Announcement("Todos", "c", LocalDateTime.now(), all, ana))
+        em.flush()
+
+        val kinePage = announcementRepository.findVisibleToSpecialty(kine.name, PageRequest.of(0, 10))
+        assertThat(kinePage.content.map { it.id }).containsExactlyInAnyOrder(forKine.id, general.id)
+
+        val generalPage = announcementRepository.findForAllSpecialties(PageRequest.of(0, 10))
+        assertThat(generalPage.content.map { it.id }).containsExactly(general.id).doesNotContain(forFono.id)
+    }
 }
