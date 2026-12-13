@@ -106,7 +106,7 @@ class ReportControllerCrudTest {
             Fixtures.authenticateAs(outsider)
             mockMvc.perform(get("/reports/50"))
                 .andExpect(status().isForbidden)
-                .andExpect(jsonPath("$.error").value("No tienes acceso a este reporte"))
+                .andExpect(jsonPath("$.error").value("No tenés acceso a este informe"))
         }
 
         @Test

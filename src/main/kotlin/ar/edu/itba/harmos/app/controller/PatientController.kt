@@ -168,7 +168,7 @@ class PatientController(
             ?: return ResponseEntity(mapOf("error" to "Paciente no encontrado"), HttpStatus.NOT_FOUND)
 
         if (!patient.doctors.contains(appUser)) {
-            return ResponseEntity(mapOf("error" to "No tienes acceso a este paciente"), HttpStatus.FORBIDDEN)
+            return ResponseEntity(mapOf("error" to "No tenés acceso a este paciente"), HttpStatus.FORBIDDEN)
         }
 
         return try {
