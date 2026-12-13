@@ -54,9 +54,13 @@ class AnnouncementController(
     fun findAll(
         @RequestParam(defaultValue = "0") page: Int,
         @RequestParam(defaultValue = "10") size: Int,
-        @RequestParam(required = false) specialties: List<String>?
+        @RequestParam(required = false) specialties: List<String>?,
+        @CurrentUser appUser: AppUser?
     ): ResponseEntity<Any> {
-        val announcements = announcementService.searchAnnouncementsByPage(page, size, specialties)
+        if (appUser == null) {
+            return ResponseEntity(HttpStatus.UNAUTHORIZED)
+        }
+        val announcements = announcementService.searchAnnouncementsVisibleTo(appUser, page, size, specialties)
         val response = announcements.map { AnnouncementResponse.singleFromModel(it, cloudinaryService) }
         return ResponseEntity.ok(response)
     }
@@ -65,16 +69,24 @@ class AnnouncementController(
 
     @GetMapping("/{id}")
     @ResponseBody
-    fun getById(@PathVariable id: Long): ResponseEntity<Any> {
+    fun getById(@PathVariable id: Long, @CurrentUser appUser: AppUser?): ResponseEntity<Any> {
+        if (appUser == null) {
+            return ResponseEntity(HttpStatus.UNAUTHORIZED)
+        }
         val announcement = announcementService.getAnnouncementById(id)
+            ?.takeIf { announcementService.canView(appUser, it) }
         return if (announcement != null) {
             ResponseEntity(AnnouncementResponse.singleFromModel(announcement, cloudinaryService), HttpStatus.OK)
         } else ResponseEntity(HttpStatus.NOT_FOUND)
     }
 
     @GetMapping("/{id}/files")
-    fun getAnnouncementFiles(@PathVariable id: Long): ResponseEntity<Any> {
+    fun getAnnouncementFiles(@PathVariable id: Long, @CurrentUser appUser: AppUser?): ResponseEntity<Any> {
+        if (appUser == null) {
+            return ResponseEntity(HttpStatus.UNAUTHORIZED)
+        }
         val announcement = announcementService.getAnnouncementById(id)
+            ?.takeIf { announcementService.canView(appUser, it) }
             ?: return ResponseEntity(mapOf("error" to "Anuncio no encontrado"), HttpStatus.NOT_FOUND)
 
         try {
