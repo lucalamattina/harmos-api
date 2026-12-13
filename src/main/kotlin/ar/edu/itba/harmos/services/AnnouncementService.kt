@@ -81,7 +81,7 @@ class AnnouncementService(
         if (isAdmin(appUser)) return true
         val specialtyId = appUser.specialty?.id
         if (specialtyId != null && announcement.specialties.any { it.id == specialtyId }) return true
-        return announcement.specialties.containsAll(specialtyService.getAllSpecialties())
+        return announcement.specialties.isEmpty() || announcement.specialties.containsAll(specialtyService.getAllSpecialties())
     }
 
     private fun isAdmin(appUser: AppUser) = appUser.roles.any { it.role == AppUserRole.ADMINISTRATOR.roleName }

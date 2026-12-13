@@ -148,6 +148,7 @@ class AnnouncementServiceTest {
         assertThat(service.canView(Fixtures.doctor(22), targeted)).isFalse()
         assertThat(service.canView(Fixtures.doctor(21, specialty = fono), general)).isTrue()
         assertThat(service.canView(Fixtures.doctor(22), general)).isTrue()
+        assertThat(service.canView(Fixtures.doctor(21, specialty = fono), Fixtures.announcement(specialties = mutableSetOf()))).isTrue()
     }
 
     @Test

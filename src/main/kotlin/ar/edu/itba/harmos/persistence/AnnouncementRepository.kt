@@ -29,6 +29,7 @@ interface AnnouncementRepository : PagingAndSortingRepository<Announcement, Long
             SELECT 1 FROM a.specialties s
             WHERE s.name = :specialty
         )
+        OR a.specialties IS EMPTY
         OR NOT EXISTS (
             SELECT 1 FROM Specialty sp
             WHERE sp NOT MEMBER OF a.specialties
@@ -38,7 +39,8 @@ interface AnnouncementRepository : PagingAndSortingRepository<Announcement, Long
 
     @Query("""
         SELECT a FROM Announcement a
-        WHERE NOT EXISTS (
+        WHERE a.specialties IS EMPTY
+        OR NOT EXISTS (
             SELECT 1 FROM Specialty sp
             WHERE sp NOT MEMBER OF a.specialties
         )
