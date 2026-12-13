@@ -295,7 +295,7 @@ class ReportController(
 
             // Verificar que el usuario tiene acceso al reporte
             if (!reportService.isAdmin(appUser) && report.doctor.id != appUser.id && !report.patient.doctors.contains(appUser)) {
-                return ResponseEntity(mapOf("error" to "No tienes acceso a este reporte"), HttpStatus.FORBIDDEN)
+                return ResponseEntity(mapOf("error" to "No tenés acceso a este informe"), HttpStatus.FORBIDDEN)
             }
 
             ResponseEntity(ReportResponse.singleFromModel(report, cloudinaryService), HttpStatus.OK)
@@ -372,7 +372,7 @@ class ReportController(
 
         // Validar que al menos un campo se está actualizando
         if (title == null && patientId == null && specialtyId == null && (file == null || file.isEmpty)) {
-            return ResponseEntity(mapOf("error" to "Debe proporcionar al menos un campo para actualizar"), HttpStatus.BAD_REQUEST)
+            return ResponseEntity(mapOf("error" to "Mandá al menos un campo para actualizar"), HttpStatus.BAD_REQUEST)
         }
 
         return try {
@@ -467,7 +467,7 @@ class ReportController(
 
             // Verificar que el usuario tiene acceso al reporte
             if (!reportService.isAdmin(appUser) && report.doctor.id != appUser.id && !report.patient.doctors.contains(appUser)) {
-                return ResponseEntity(mapOf("error" to "No tienes acceso a este reporte"), HttpStatus.FORBIDDEN)
+                return ResponseEntity(mapOf("error" to "No tenés acceso a este informe"), HttpStatus.FORBIDDEN)
             }
 
             // Verificar que el reporte tiene un archivo asociado
@@ -549,7 +549,7 @@ class ReportController(
         // the same rule as GET /reports/{id} and GET /reports/{id}/file.
         val isAdmin = reportService.isAdmin(appUser)
         if (!isAdmin && patientId != null && !reportService.isDoctorAssignedToPatient(appUser, patientId)) {
-            return ResponseEntity(mapOf("error" to "No tienes acceso a este paciente"), HttpStatus.FORBIDDEN)
+            return ResponseEntity(mapOf("error" to "No tenés acceso a este paciente"), HttpStatus.FORBIDDEN)
         }
 
         return try {

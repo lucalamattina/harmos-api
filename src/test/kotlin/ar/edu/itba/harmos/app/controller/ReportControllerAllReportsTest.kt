@@ -65,7 +65,7 @@ class ReportControllerAllReportsTest {
 
         assertThat(response.statusCode).isEqualTo(HttpStatus.FORBIDDEN)
         @Suppress("UNCHECKED_CAST")
-        assertThat((response.body as Map<String, Any>)["error"]).isEqualTo("No tienes acceso a este paciente")
+        assertThat((response.body as Map<String, Any>)["error"]).isEqualTo("No tenés acceso a este paciente")
         verify(reportService).isAdmin(doctor)
         verify(reportService).isDoctorAssignedToPatient(doctor, 7L)
         verifyNoMoreInteractions(reportService) // no report query was run

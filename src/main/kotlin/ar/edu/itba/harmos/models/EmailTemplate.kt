@@ -18,10 +18,10 @@ data class EmailTemplate(
                             <h2 style="color: #333; margin-top: 0;">Restablecer contraseña</h2>
                             <p style="color: #666; line-height: 1.6;">
                                 Hemos recibido una solicitud para restablecer tu contraseña. 
-                                Si no realizaste esta solicitud, puedes ignorar este correo.
+                                Si no hiciste esta solicitud, podés ignorar este correo.
                             </p>
                             <p style="color: #666; line-height: 1.6;">
-                                Para restablecer tu contraseña, haz clic en el siguiente botón:
+                                Para restablecer tu contraseña, hacé clic en el siguiente botón:
                             </p>
                             <div style="text-align: center; margin: 30px 0;">
                                 <a href="$resetLink" 
@@ -31,7 +31,7 @@ data class EmailTemplate(
                                 </a>
                             </div>
                             <p style="color: #666; line-height: 1.6;">
-                                O copia y pega el siguiente enlace en tu navegador:
+                                O copiá y pegá el siguiente enlace en tu navegador:
                             </p>
                             <p style="color: #10A6AC; word-break: break-all;">
                                 <a href="$resetLink" style="color: #10A6AC;">$resetLink</a>
@@ -127,7 +127,7 @@ data class EmailTemplate(
                     <div class="content">
                         <p>Hola,</p>
                         <p>Se ha creado un nuevo reporte "<strong>$reportTitle</strong>" para el paciente <strong>$patientName</strong> por <strong>$creatorName</strong>.</p>
-                        <p>Puedes ver los detalles en el siguiente enlace:</p>
+                        <p>Podés ver los detalles en el siguiente enlace:</p>
                         <p><a href="$link">Ver Reporte</a></p>
                     </div>
                 </div>
@@ -161,7 +161,7 @@ data class EmailTemplate(
                     <div class="content">
                         <p>Hola,</p>
                         <p>El reporte "<strong>$reportTitle</strong>" para el paciente <strong>$patientName</strong> ha sido modificado por <strong>$editorName</strong>.</p>
-                        <p>Puedes ver los detalles en el siguiente enlace:</p>
+                        <p>Podés ver los detalles en el siguiente enlace:</p>
                         <p><a href="$link">Ver Reporte</a></p>
                     </div>
                 </div>
