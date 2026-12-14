@@ -27,14 +27,6 @@ import java.util.NoSuchElementException
 
 /**
  * Unit tests for [NotificationController] using MockMvc standaloneSetup (no Spring context).
- *
- * ⚠️ Potential bug: POST /notifications has NO authentication check.
- * The [NotificationController.createNotification] endpoint accepts a raw [Notification] body and
- * calls [NotificationService.create] without verifying that the caller is authenticated or is an
- * admin. Any unauthenticated client can POST to /notifications and insert arbitrary records.
- * The other three operations (GET /notifications, GET /notifications/{id},
- * PATCH /notifications/{id}/read) all guard via `@CurrentUser user: AppUser?` + a null check,
- * but createNotification skips both.
  */
 @ExtendWith(MockitoExtension::class)
 class NotificationControllerTest {
@@ -58,10 +50,6 @@ class NotificationControllerTest {
         SecurityContextHolder.clearContext()
     }
 
-    // ---------------------------------------------------------------------------
-    // Helpers
-    // ---------------------------------------------------------------------------
-
     private fun createUser(): AppUser =
         AppUser(email = "u@test.com", password = "x", firstName = "A", lastName = "B",
             phone = "0", roles = mutableSetOf(), id = 1L)
@@ -82,10 +70,6 @@ class NotificationControllerTest {
         SecurityContextHolder.getContext().authentication = auth
         `when`(appUserService.getAppUserById(user.id)).thenReturn(user)
     }
-
-    // ---------------------------------------------------------------------------
-    // Group 1 — GET /notifications
-    // ---------------------------------------------------------------------------
 
     @Test
     fun `getNotifications returns 401 when not authenticated`() {
@@ -139,10 +123,6 @@ class NotificationControllerTest {
             .andExpect(jsonPath("$.length()").value(0))
     }
 
-    // ---------------------------------------------------------------------------
-    // Group 2 — GET /notifications/{id}
-    // ---------------------------------------------------------------------------
-
     @Test
     fun `getNotification returns 401 when not authenticated`() {
         mockMvc.perform(get("/notifications/1"))
@@ -187,10 +167,6 @@ class NotificationControllerTest {
         mockMvc.perform(get("/notifications/99"))
             .andExpect(status().isNotFound)
     }
-
-    // ---------------------------------------------------------------------------
-    // Group 3 — PATCH /notifications/{id}/read
-    // ---------------------------------------------------------------------------
 
     @Test
     fun `markAsRead returns 401 when not authenticated`() {

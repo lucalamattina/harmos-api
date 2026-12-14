@@ -166,7 +166,6 @@ class AppUserService(
     fun createPasswordResetTokenForUser(email: String): Boolean {
         val token = createPasswordResetToken(email) ?: return false
         
-        // Send email with reset link
         val resetLink = "$frontendUrl/reset-password?token=$token"
         emailService.sendPasswordResetEmail(email, resetLink)
         
@@ -177,12 +176,10 @@ class AppUserService(
     fun createPasswordResetToken(email: String): String? {
         val user = appUserRepository.findByEmail(email) ?: return null
         
-        // Delete any existing tokens for this user
         passwordResetTokenRepository.deleteByUserEmail(email)
         
-        // Create new token
         val token = UUID.randomUUID().toString()
-        val expiryDate = LocalDateTime.now().plusHours(24) // Token valid for 24 hours
+        val expiryDate = LocalDateTime.now().plusHours(24)
         
         val passwordResetToken = PasswordResetToken(
             user = user,
@@ -208,7 +205,6 @@ class AppUserService(
         user.password = passwordEncoder.encode(newPassword)
         appUserRepository.save(user)
         
-        // Delete the used token
         passwordResetTokenRepository.delete(resetToken)
         
         return true
@@ -223,12 +219,11 @@ class AppUserService(
     fun updateUser(id: Long, editAppUserRequest: EditAppUserRequest): AppUser? {
         val user = appUserRepository.findById(id).orElse(null) ?: return null
 
-        // Update basic fields if provided
         editAppUserRequest.firstName?.let { user.firstName = it.trim() }
         editAppUserRequest.lastName?.let { user.lastName = it.trim() }
         editAppUserRequest.phone?.let { user.phone = it.trim() }
 
-        // Update specialty if provided (empty string clears it)
+        // An empty string clears the specialty.
         editAppUserRequest.specialty?.let { specialtyName ->
             user.specialty = if (specialtyName.isBlank()) {
                 null
@@ -237,7 +232,6 @@ class AppUserService(
             }
         }
 
-        // Update roles if provided
         editAppUserRequest.roles?.let { roleNames ->
             val resolvedRoles = roleNames.mapNotNull { roleName ->
                 AppUserRole.fromRoleName(roleName.trim())?.let { enumRole ->
@@ -245,7 +239,6 @@ class AppUserService(
                 }
             }.toMutableSet()
             
-            // If no valid roles provided, keep current roles
             if (resolvedRoles.isNotEmpty()) {
                 user.roles.clear()
                 user.roles.addAll(resolvedRoles)

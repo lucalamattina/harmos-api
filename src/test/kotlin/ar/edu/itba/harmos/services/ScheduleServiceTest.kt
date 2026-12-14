@@ -19,17 +19,6 @@ import org.mockito.junit.jupiter.MockitoExtension
 import java.time.DayOfWeek
 import java.util.*
 
-// ⚠️ Potential bug (1): createSchedule does not validate that hourFrom is within 0–23 or that
-//    the resulting hourTo stays within 0–23 at the service level. Bean Validation annotations on
-//    CreateScheduleRequest (@Min/@Max) are only enforced by the Spring MVC layer; a caller that
-//    bypasses the controller (e.g. another service, a test, or a script) could produce a Schedule
-//    with hourTo > 23 or negative values with no exception thrown.
-//
-// ⚠️ Potential bug (2): When durationMinutes is null and hourTo is non-null but minuteTo IS null,
-//    the service skips the first throw (hourTo is present) and hits the second throw for minuteTo.
-//    Both branches emit the same generic message "Se requiere durationMinutes o hourTo/minuteTo",
-//    which makes it impossible for callers to distinguish "hourTo missing" from "minuteTo missing".
-
 @ExtendWith(MockitoExtension::class)
 class ScheduleServiceTest {
 
@@ -42,8 +31,6 @@ class ScheduleServiceTest {
     fun setUp() {
         service = ScheduleService(scheduleRepository)
     }
-
-    // ── helpers ──────────────────────────────────────────────────────────────
 
     private fun createDoctor(id: Long = 1L) = AppUser(
         email = "doc@test.com",
@@ -84,8 +71,6 @@ class ScheduleServiceTest {
         doctorUserId = doctorUserId,
         patientId = patientId
     )
-
-    // ── Group 1: createSchedule with durationMinutes ──────────────────────
 
     @Test
     fun `createSchedule calculates hourTo and minuteTo from durationMinutes`() {
@@ -131,8 +116,6 @@ class ScheduleServiceTest {
         assertThat(captor.value.minuteTo).isEqualTo(15)
     }
 
-    // ── Group 2: createSchedule with explicit hourTo/minuteTo ─────────────
-
     @Test
     fun `createSchedule uses explicit hourTo and minuteTo when durationMinutes is null`() {
         // Given: hourFrom=9, minuteFrom=0, hourTo=10, minuteTo=30, durationMinutes=null
@@ -161,8 +144,6 @@ class ScheduleServiceTest {
         assertThat(captor.value.minuteTo).isEqualTo(30)
     }
 
-    // ── Group 3: validation errors ────────────────────────────────────────
-
     @Test
     fun `createSchedule throws IllegalArgumentException when durationMinutes is null and hourTo is null`() {
         // Given: neither durationMinutes nor hourTo are provided
@@ -184,8 +165,6 @@ class ScheduleServiceTest {
             service.createSchedule(request, createDoctor(), createPatient())
         }
     }
-
-    // ── Group 4: deleteScheduleById ───────────────────────────────────────
 
     @Test
     fun `deleteScheduleById returns true when schedule exists`() {

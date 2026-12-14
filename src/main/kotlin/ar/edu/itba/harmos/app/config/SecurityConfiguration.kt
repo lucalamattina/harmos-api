@@ -60,7 +60,7 @@ class SecurityConfiguration(
         return authenticationConfiguration.authenticationManager
     }
 
-    /** El patrón y su variante con barra final, que Spring MVC enruta al mismo controlador. */
+    /** The pattern and its trailing-slash variant, which Spring MVC routes to the same controller. */
     private fun withTrailingSlash(pattern: String): Array<String> = arrayOf(pattern, "$pattern/")
 
     @Bean
@@ -75,35 +75,30 @@ class SecurityConfiguration(
             }
             .and()
             .authorizeRequests()
-            .antMatchers(HttpMethod.OPTIONS, "/**").permitAll() // Permitir OPTIONS para CORS
-            .antMatchers(AUTHENTICATE_URL).permitAll() // Permitir cualquier método en /authenticate
-            // Permitir endpoints de recuperación de contraseña sin autenticación
+            .antMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+            .antMatchers(AUTHENTICATE_URL).permitAll()
             .antMatchers(HttpMethod.POST, "/users/forgot-password").permitAll()
             .antMatchers(HttpMethod.GET, "/users/validate-reset-token").permitAll()
             .antMatchers(HttpMethod.POST, "/users/reset-password").permitAll()
-            // Permitir POST en /reports para cualquier usuario autenticado
             .antMatchers(HttpMethod.POST, "/reports").authenticated()
-            // Cualquier usuario autenticado puede llamar a /reports/all; el controlador limita
-            // a los doctores a los reportes de sus pacientes asignados
+            // Any authenticated user can call /reports/all; the controller limits
+            // doctors to the reports of their assigned patients.
             .antMatchers(HttpMethod.GET, "/reports/all").authenticated()
-            // Reglas de administrador: Spring MVC también enruta la variante con barra final
-            // (/announcements/), así que cada regla la incluye (withTrailingSlash).
-            // Solo los POST y DELETE requieren rol de administrador
+            // Admin rules. Spring MVC also routes the trailing-slash variant
+            // (/announcements/), so each rule includes it (withTrailingSlash).
             .antMatchers(HttpMethod.POST, *withTrailingSlash("/users")).hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
             .antMatchers(HttpMethod.DELETE, "/users/**").hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
             .antMatchers(HttpMethod.PUT, "/users/**").hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
             .antMatchers(HttpMethod.POST, *withTrailingSlash("/specialties")).hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
             .antMatchers(HttpMethod.POST, *withTrailingSlash("/schedules")).hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
             .antMatchers(HttpMethod.DELETE, "/schedules/**").hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
-            // Solo los administradores pueden crear, editar y eliminar pacientes
             .antMatchers(HttpMethod.POST, *withTrailingSlash("/patients")).hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
             .antMatchers(HttpMethod.PUT, *withTrailingSlash("/patients/*")).hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
-            // Cubre la eliminación de pacientes y la desasignación de doctores (/patients/*/doctors/*)
+            // Covers deleting patients and unassigning doctors (/patients/*/doctors/*)
             .antMatchers(HttpMethod.DELETE, "/patients/**").hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
-            // Restringir la asignación de doctores a pacientes solo a administradores
             .antMatchers(HttpMethod.POST, *withTrailingSlash("/patients/*/doctors/*")).hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
-            // Endpoints marcados como Admin en el informe (sección 4.6.6). Editar y borrar anuncios
-            // propios sigue abierto: lo decide el controlador (autor o administrador).
+            // Endpoints marked Admin in the thesis report (section 4.6.6). Editing and deleting
+            // one's own announcements stays open: the controller checks author or admin.
             .antMatchers(HttpMethod.POST, *withTrailingSlash("/announcements")).hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
             .antMatchers(HttpMethod.PUT, *withTrailingSlash("/specialties/*")).hasAuthority(AppUserRole.ADMINISTRATOR.roleName)
             .antMatchers(HttpMethod.DELETE, *withTrailingSlash("/specialties/*")).hasAuthority(AppUserRole.ADMINISTRATOR.roleName)

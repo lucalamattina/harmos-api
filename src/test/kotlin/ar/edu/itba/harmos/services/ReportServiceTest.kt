@@ -67,8 +67,6 @@ class ReportServiceTest {
         )
     }
 
-    // ========================= isAdmin =========================
-
     @Test
     fun `isAdmin returns true when user has ADMINISTRATOR role`() {
         val admin = userWithRole(AppUserRole.ADMINISTRATOR.roleName)
@@ -86,8 +84,6 @@ class ReportServiceTest {
         val user = AppUser(email = "u@test.com", password = "x", firstName = "A", lastName = "B", phone = "0", roles = mutableSetOf(), id = 1L)
         assertThat(service.isAdmin(user)).isFalse
     }
-
-    // ========================= sort-field whitelist =========================
 
     @Test
     fun `getAllReportsPaginated defaults sortBy to date when field is not whitelisted`() {
@@ -121,8 +117,6 @@ class ReportServiceTest {
         assertThat(capturePageable().value.sort.getOrderFor("title")).isNotNull
     }
 
-    // ========================= sort-direction whitelist =========================
-
     @Test
     fun `getAllReportsPaginated defaults sortDirection to DESC when value is invalid`() {
         stubEmptyPage()
@@ -152,8 +146,6 @@ class ReportServiceTest {
         val order = capturePageable().value.sort.getOrderFor("date")
         assertThat(order?.direction).isEqualTo(Sort.Direction.DESC)
     }
-
-    // ========================= isDoctorAssignedToPatient =========================
 
     private fun doctorWithId(id: Long) = AppUser(
         email = "doc$id@test.com", password = "x", firstName = "Doc", lastName = "$id", phone = "0",

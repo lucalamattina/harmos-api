@@ -172,10 +172,8 @@ class AnnouncementController(
             val uploadedFiles = mutableListOf<Map<String, Any>>()
             val errors = mutableListOf<String>()
 
-            // Subir imágenes
             images?.forEach { image ->
                 try {
-                    // Validaciones previas
                     if (image.isEmpty) {
                         errors.add("Imagen ${image.originalFilename ?: "sin nombre"}: El archivo está vacío")
                         return@forEach
@@ -204,10 +202,8 @@ class AnnouncementController(
                 }
             }
 
-            // Subir archivos
             files?.forEach { file ->
                 try {
-                    // Validaciones previas
                     if (file.isEmpty) {
                         errors.add("Archivo ${file.originalFilename ?: "sin nombre"}: El archivo está vacío")
                         return@forEach
@@ -236,7 +232,6 @@ class AnnouncementController(
                 }
             }
 
-            // Guardar cambios
             announcementService.updateAnnouncementFiles(announcement)
 
             val response = mutableMapOf<String, Any>(
@@ -262,7 +257,7 @@ class AnnouncementController(
     fun deleteAnnouncementFile(
         @PathVariable id: Long,
         @RequestParam("publicId") publicId: String,
-        @RequestParam("type") type: String, // "image" o "file"
+        @RequestParam("type") type: String, // "image" or "file"
         @CurrentUser appUser: AppUser?
     ): ResponseEntity<Any> {
         if (appUser == null) {

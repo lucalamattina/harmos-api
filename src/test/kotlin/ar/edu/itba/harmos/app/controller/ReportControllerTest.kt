@@ -63,8 +63,6 @@ class ReportControllerTest {
         SecurityContextHolder.clearContext()
     }
 
-    // ─────────────────────────── helpers ────────────────────────────────────
-
     private fun createUser() = AppUser(
         email = "doc@test.com",
         password = "x",
@@ -105,8 +103,6 @@ class ReportControllerTest {
         `when`(appUserService.getAppUserById(user.id)).thenReturn(user)
     }
 
-    // ─────────────────── Group 1 — Authentication ───────────────────────────
-
     @Test
     fun `createReport returns 401 when no user is authenticated`() {
         // No security context set → CurrentUserArgumentResolver returns null → controller returns 401
@@ -120,8 +116,6 @@ class ReportControllerTest {
             .andExpect(status().isUnauthorized)
             .andExpect(jsonPath("$.error").value("Usuario no autenticado"))
     }
-
-    // ─────────────────── Group 2 — File validation (validateReportFile) ─────
 
     /**
      * When originalFilename is blank (Spring normalises null to "") validateReportFile
@@ -183,11 +177,6 @@ class ReportControllerTest {
     /**
      * AND-check: MIME type matches a document family but the extension does NOT.
      * "malicious.exe" + "application/pdf" → docExtMatch=false, docMimeMatch=true → failure.
-     *
-     * ⚠️ Potential bug: The AND-check correctly prevents MIME-only or extension-only spoofing.
-     * However, the two families (document and image) are evaluated independently, so a file
-     * with a document MIME and an image extension (or vice versa) also falls through to the
-     * else branch and is correctly rejected. The logic is sound for the defined families.
      */
     @Test
     fun `createReport returns 400 when MIME matches document but extension does not`() {
@@ -226,13 +215,6 @@ class ReportControllerTest {
     /**
      * An empty file (size == 0) is caught by the `file.isEmpty` guard in createReport
      * BEFORE validateReportFile is ever called, and produces a distinct error message.
-     *
-     * ⚠️ Potential bug: The "empty file" check and the "< 1 KB" check use different
-     * code paths and produce different error messages. A 0-byte file lands on
-     * "El archivo es obligatorio para crear un reporte" (isEmpty guard), while a
-     * 512-byte file lands on "El archivo es muy pequeño (mínimo 1KB)" (validateReportFile).
-     * Both are rejected with 400, which is correct, but the inconsistency in error messages
-     * could confuse clients expecting a single "too small" message.
      */
     @Test
     fun `createReport returns 400 when file is empty (size = 0)`() {
@@ -253,11 +235,6 @@ class ReportControllerTest {
      * Happy path: valid PDF file (extension + MIME both pass the AND-check, size in range).
      * Stubs cloudinaryService.uploadDocument, cloudinaryService helper methods, and
      * reportService.createReportWithFile to simulate a successful creation.
-     *
-     * ⚠️ Potential bug: validateReportFile() is called TWICE on the happy path — once during
-     * the field-error validation block (line ~133) and again immediately after (line ~145)
-     * to extract the isImage flag. The second call is redundant and adds unnecessary overhead.
-     * The result of the first call should be stored and reused.
      */
     @Test
     fun `createReport returns 201 for valid PDF with matching extension and MIME`() {

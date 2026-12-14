@@ -40,12 +40,6 @@ class CloudinaryService(
         ))
     }
     
-    /**
-     * Sube una imagen a Cloudinary con transformaciones automáticas
-     * @param file archivo de imagen a subir
-     * @param folder carpeta donde guardar (ej: "announcements", "reports")
-     * @return URL de la imagen subida
-     */
     fun uploadImage(file: MultipartFile, folder: String): String {
         if (!isValidImage(file)) {
             throw IllegalArgumentException("Archivo no válido. Solo se permiten imágenes menores a 10MB")
@@ -72,19 +66,12 @@ class CloudinaryService(
         }
     }
     
-    /**
-     * Sube un documento a Cloudinary
-     * @param file archivo de documento a subir
-     * @param folder carpeta donde guardar
-     * @return URL del documento subido
-     */
     fun uploadDocument(file: MultipartFile, folder: String): String {
         if (!isValidDocument(file)) {
             throw IllegalArgumentException("Archivo no válido. Solo se permiten documentos menores a 50MB")
         }
         
         try {
-            // Generar un public_id que incluya el nombre original del archivo
             val originalFilename = file.originalFilename ?: "unknown"
             val fileExtension = originalFilename.substringAfterLast(".", "").lowercase()
             val baseFilename = originalFilename.substringBeforeLast(".")
@@ -109,9 +96,6 @@ class CloudinaryService(
         }
     }
     
-    /**
-     * Sube múltiples archivos
-     */
     fun uploadFiles(files: List<MultipartFile>, folder: String, type: String = "document"): List<String> {
         return files.map { file ->
             when (type) {
@@ -200,20 +184,14 @@ class CloudinaryService(
         if (attachment) options["attachment"] = true
         return cloudinary.privateDownload(asset.publicId, asset.format, options) ?: ""
     }
-    /**
-     * Verifica si un archivo es una imagen válida
-     */
     fun isValidImage(file: MultipartFile): Boolean {
         val allowedTypes = listOf("image/jpeg", "image/jpg", "image/png", "image/gif", "image/webp", "image/bmp")
         return !file.isEmpty && 
                file.contentType in allowedTypes && 
-               file.size <= 10 * 1024 * 1024 && // Max 10MB
+               file.size <= 10 * 1024 * 1024 &&
                !file.originalFilename.isNullOrBlank()
     }
     
-    /**
-     * Verifica si un archivo es un documento válido
-     */
     fun isValidDocument(file: MultipartFile): Boolean {
         val allowedTypes = listOf(
             "application/pdf",
@@ -226,23 +204,18 @@ class CloudinaryService(
             "application/vnd.openxmlformats-officedocument.presentationml.presentation"
         )
         
-        // Validar por content-type
         val contentTypeValid = file.contentType in allowedTypes
         
-        // Validar por extensión como fallback
         val filename = file.originalFilename?.lowercase() ?: ""
         val allowedExtensions = listOf(".pdf", ".doc", ".docx", ".txt", ".xls", ".xlsx", ".ppt", ".pptx")
         val extensionValid = allowedExtensions.any { filename.endsWith(it) }
         
         return !file.isEmpty &&
-               (contentTypeValid && extensionValid) && // Both content-type AND extension must be valid
-               file.size <= 50 * 1024 * 1024 && // Max 50MB
+               (contentTypeValid && extensionValid) &&
+               file.size <= 50 * 1024 * 1024 &&
                !file.originalFilename.isNullOrBlank()
     }
 
-    /**
-     * Detecta el tipo de documento basado en la extensión
-     */
     fun getDocumentType(filename: String): String {
         val extension = filename.substringAfterLast(".", "").lowercase()
         return when (extension) {

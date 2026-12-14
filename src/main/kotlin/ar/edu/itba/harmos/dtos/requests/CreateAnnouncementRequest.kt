@@ -11,6 +11,5 @@ data class CreateAnnouncementRequest(
     @field:NotBlank(message = "Content is required")
     val content: String,
 
-    val specialties: List<String> = emptyList() // Opcional, por defecto es una lista vacía
-                                        // y se toma como equivalente a todas las specialties
+    val specialties: List<String> = emptyList() // empty means every specialty
 )

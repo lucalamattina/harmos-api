@@ -9,9 +9,9 @@ import java.io.File
 import java.io.InputStream
 
 /**
- * Sube a Cloudinary los archivos de demo empaquetados en el classpath (src/main/resources/demo).
- * Nunca lanza: si el recurso no existe o la subida falla, registra el error y devuelve null,
- * para que la carga de datos no impida que arranque la API.
+ * Uploads the demo files bundled in the classpath (src/main/resources/demo) to Cloudinary.
+ * Never throws: if the resource is missing or the upload fails, it logs the error and returns null,
+ * so loading the data never keeps the API from starting.
  */
 @Component
 class DemoAssetUploader(private val cloudinaryService: CloudinaryService) {

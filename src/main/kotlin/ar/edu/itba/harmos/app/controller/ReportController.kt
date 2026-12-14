@@ -23,8 +23,7 @@ class ReportController(
 ) {
     private val logger = LoggerFactory.getLogger(ReportController::class.java)
 
-    // ====================== Upload allowlist (A.1) ======================
-    // Documents: extension+MIME AND-check (mirrors CloudinaryService.isValidDocument).
+    // Documents: extension and MIME must both match (mirrors CloudinaryService.isValidDocument).
     private val allowedDocumentMimeTypes = setOf(
         "application/pdf",
         "application/msword",
@@ -38,12 +37,12 @@ class ReportController(
     private val allowedDocumentExtensions = setOf(
         ".pdf", ".doc", ".docx", ".txt", ".xls", ".xlsx", ".ppt", ".pptx"
     )
-    // Images: curated subset for reports (jpg/jpeg/png only).
+    // Images accepted for reports.
     private val allowedImageMimeTypes = setOf("image/jpeg", "image/jpg", "image/png")
     private val allowedImageExtensions = setOf(".jpg", ".jpeg", ".png")
 
-    private val maxUploadBytes = 25L * 1024L * 1024L // 25MB authoritative server-side limit
-    private val minUploadBytes = 1024L               // 1KB
+    private val maxUploadBytes = 25L * 1024L * 1024L
+    private val minUploadBytes = 1024L
 
     private data class FileValidationOk(val isImage: Boolean)
 
@@ -105,12 +104,10 @@ class ReportController(
         @RequestParam("file") file: MultipartFile,
         @CurrentUser appUser: AppUser?
     ): ResponseEntity<Any> {
-        // Authentication check
         if (appUser == null) {
             return ResponseEntity(mapOf("error" to "Usuario no autenticado"), HttpStatus.UNAUTHORIZED)
         }
 
-        // ===== Field-keyed validation (E.1) =====
         val fieldErrors = linkedMapOf<String, String>()
 
         if (title.isBlank()) {
@@ -141,16 +138,13 @@ class ReportController(
         }
 
         return try {
-            // Subir archivo primero (routing image vs document)
             val isImage = validateReportFile(file).getOrThrow().isImage
             val fileUrl = uploadReportFile(file, isImage)
 
-            // Validar que se obtuvo una URL válida
             if (fileUrl.isBlank()) {
                 return ResponseEntity(mapOf("error" to "Error al subir el archivo. Inténtelo de nuevo"), HttpStatus.INTERNAL_SERVER_ERROR)
             }
 
-            // Crear el reporte con el archivo
             val createReportRequest = CreateReportRequest(title.trim(), patientId, specialtyId)
             val report = reportService.createReportWithFile(createReportRequest, appUser, fileUrl)
                 ?: return ResponseEntity(
@@ -182,12 +176,10 @@ class ReportController(
         @RequestParam(defaultValue = "desc") sortDirection: String,
         @CurrentUser appUser: AppUser?
     ): ResponseEntity<Any> {
-        // Authentication check
         if (appUser == null) {
             return ResponseEntity(mapOf("error" to "Usuario no autenticado"), HttpStatus.UNAUTHORIZED)
         }
 
-        // Parameter validation
         if (patientId != null && patientId <= 0) {
             return ResponseEntity(mapOf("error" to "ID del paciente inválido"), HttpStatus.BAD_REQUEST)
         }
@@ -279,12 +271,10 @@ class ReportController(
         @PathVariable id: Long,
         @CurrentUser appUser: AppUser?
     ): ResponseEntity<Any> {
-        // Authentication check
         if (appUser == null) {
             return ResponseEntity(mapOf("error" to "Usuario no autenticado"), HttpStatus.UNAUTHORIZED)
         }
 
-        // ID validation
         if (id <= 0) {
             return ResponseEntity(mapOf("error" to "ID del reporte inválido"), HttpStatus.BAD_REQUEST)
         }
@@ -293,7 +283,6 @@ class ReportController(
             val report = reportService.getReportById(id)
                 ?: return ResponseEntity(mapOf("error" to "Reporte no encontrado"), HttpStatus.NOT_FOUND)
 
-            // Verificar que el usuario tiene acceso al reporte
             if (!reportService.isAdmin(appUser) && report.doctor.id != appUser.id && !report.patient.doctors.contains(appUser)) {
                 return ResponseEntity(mapOf("error" to "No tenés acceso a este informe"), HttpStatus.FORBIDDEN)
             }
@@ -320,26 +309,21 @@ class ReportController(
         @RequestParam(required = false) file: MultipartFile?,
         @CurrentUser appUser: AppUser?
     ): ResponseEntity<Any> {
-        // Authentication check
         if (appUser == null) {
             return ResponseEntity(mapOf("error" to "Usuario no autenticado"), HttpStatus.UNAUTHORIZED)
         }
 
-        // ID validation
         if (id <= 0) {
             return ResponseEntity(mapOf("error" to "ID del reporte inválido"), HttpStatus.BAD_REQUEST)
         }
 
-        // Verificar que el reporte existe
         val existingReport = reportService.getReportById(id)
             ?: return ResponseEntity(mapOf("error" to "Reporte no encontrado"), HttpStatus.NOT_FOUND)
 
-        // Verificar que el usuario tiene permisos para editar el reporte
         if (!reportService.isAdmin(appUser) && existingReport.doctor.id != appUser.id) {
             return ResponseEntity(mapOf("error" to "Solo el doctor que creó el reporte o un administrador puede editarlo"), HttpStatus.FORBIDDEN)
         }
 
-        // ===== Field-keyed validation (E.1) =====
         val fieldErrors = linkedMapOf<String, String>()
 
         if (title != null) {
@@ -358,7 +342,6 @@ class ReportController(
             fieldErrors["specialtyId"] = "ID de la especialidad inválido"
         }
 
-        // File validation (si se proporciona un archivo)
         if (file != null && !file.isEmpty) {
             val fileValidation = validateReportFile(file)
             fileValidation.exceptionOrNull()?.let {
@@ -370,7 +353,6 @@ class ReportController(
             return ResponseEntity(mapOf("errors" to fieldErrors), HttpStatus.BAD_REQUEST)
         }
 
-        // Validar que al menos un campo se está actualizando
         if (title == null && patientId == null && specialtyId == null && (file == null || file.isEmpty)) {
             return ResponseEntity(mapOf("error" to "Mandá al menos un campo para actualizar"), HttpStatus.BAD_REQUEST)
         }
@@ -403,24 +385,20 @@ class ReportController(
         @PathVariable id: Long,
         @CurrentUser appUser: AppUser?
     ): ResponseEntity<Any> {
-        // Authentication check
         if (appUser == null) {
             return ResponseEntity(mapOf("error" to "Usuario no autenticado"), HttpStatus.UNAUTHORIZED)
         }
 
-        // ID validation
         if (id <= 0) {
             return ResponseEntity(mapOf("error" to "ID del reporte inválido"), HttpStatus.BAD_REQUEST)
         }
 
         return try {
-            // Verificar que el reporte existe antes de intentar eliminarlo
             val existingReport = reportService.getReportById(id)
             if (existingReport == null) {
                 return ResponseEntity(mapOf("error" to "Reporte no encontrado"), HttpStatus.NOT_FOUND)
             }
 
-            // Verificar que el usuario tiene permisos para eliminar el reporte
             if (!reportService.isAdmin(appUser) && existingReport.doctor.id != appUser.id) {
                 return ResponseEntity(mapOf("error" to "Solo el doctor que creó el reporte o un administrador puede eliminarlo"), HttpStatus.FORBIDDEN)
             }
@@ -451,12 +429,10 @@ class ReportController(
         @PathVariable id: Long,
         @CurrentUser appUser: AppUser?
     ): ResponseEntity<Any> {
-        // Authentication check
         if (appUser == null) {
             return ResponseEntity(mapOf("error" to "Usuario no autenticado"), HttpStatus.UNAUTHORIZED)
         }
 
-        // ID validation
         if (id <= 0) {
             return ResponseEntity(mapOf("error" to "ID del reporte inválido"), HttpStatus.BAD_REQUEST)
         }
@@ -465,12 +441,10 @@ class ReportController(
             val report = reportService.getReportById(id)
                 ?: return ResponseEntity(mapOf("error" to "Reporte no encontrado"), HttpStatus.NOT_FOUND)
 
-            // Verificar que el usuario tiene acceso al reporte
             if (!reportService.isAdmin(appUser) && report.doctor.id != appUser.id && !report.patient.doctors.contains(appUser)) {
                 return ResponseEntity(mapOf("error" to "No tenés acceso a este informe"), HttpStatus.FORBIDDEN)
             }
 
-            // Verificar que el reporte tiene un archivo asociado
             if (report.fileUrl.isBlank()) {
                 return ResponseEntity(mapOf("error" to "Este reporte no tiene archivo asociado"), HttpStatus.NOT_FOUND)
             }
@@ -515,12 +489,10 @@ class ReportController(
         @RequestParam(defaultValue = "desc") sortDirection: String,
         @CurrentUser appUser: AppUser?
     ): ResponseEntity<Any> {
-        // Authentication check
         if (appUser == null) {
             return ResponseEntity(mapOf("error" to "Usuario no autenticado"), HttpStatus.UNAUTHORIZED)
         }
 
-        // Parameter validation
         if (patientId != null && patientId <= 0) {
             return ResponseEntity(mapOf("error" to "ID del paciente inválido"), HttpStatus.BAD_REQUEST)
         }

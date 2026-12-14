@@ -45,14 +45,12 @@ class SpecialtyService(
             return false
         }                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   
         val specialty = specialtyOpt.get()
-        // Remover de usuarios
         appUserRepository.findAll().forEach { user ->
             if (user.specialty == specialty) {
                 user.specialty = null
                 appUserRepository.save(user)
             }
         }
-        // Remover de anuncios
         announcementRepository.findAll().forEach { announcement ->
             if (announcement.specialties.remove(specialty)) {
                 announcementRepository.save(announcement)
@@ -70,10 +68,8 @@ class SpecialtyService(
         
         val currentSpecialty = specialtyOpt.get()
         
-        // Only update name if provided (data field is not used in the model)
         val newName = editSpecialtyRequest.name ?: currentSpecialty.name
         
-        // Check if name is already taken by another specialty
         if (newName != currentSpecialty.name) {
             val existingSpecialty = specialtyRepository.findByName(newName)
             if (existingSpecialty != null) {
@@ -81,7 +77,6 @@ class SpecialtyService(
             }
         }
         
-        // Create new instance with updated name (following LocationService pattern)
         val updatedSpecialty = Specialty(newName, id = currentSpecialty.id)
         return specialtyRepository.save(updatedSpecialty)
     }
