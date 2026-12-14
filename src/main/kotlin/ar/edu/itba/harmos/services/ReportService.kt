@@ -29,8 +29,6 @@ class ReportService(
 
     private val logger = LoggerFactory.getLogger(ReportService::class.java)
 
-    // ========================= SHARED HELPERS =========================
-
     fun isAdmin(user: AppUser): Boolean {
         return user.roles.any { it.role == AppUserRole.ADMINISTRATOR.roleName }
     }
@@ -42,9 +40,6 @@ class ReportService(
         return patient.doctors.any { it.id == doctor.id }
     }
 
-    // ========================= SPECIFICATIONS =========================
-
-    // ====================== Sort whitelist (D.1) ======================
     private val allowedSortFields = setOf("id", "title", "date")
     private val allowedSortDirections = setOf("asc", "desc")
 
@@ -111,8 +106,6 @@ class ReportService(
         return PageRequest.of(page, size, Sort.by(order))
     }
 
-    // ========================= CRUD METHODS =========================
-
     fun createReportWithFile(createReportRequest: CreateReportRequest, doctor: AppUser, fileUrl: String): Report? {
         val patient = patientService.getPatientById(createReportRequest.patientId)
             ?: return null
@@ -120,14 +113,11 @@ class ReportService(
         val specialty = specialtyService.getSpecialtyById(createReportRequest.specialtyId)
             ?: return null
 
-        // Verificar permisos solo si NO es administrador
         if (!isAdmin(doctor)) {
-            // Verificar que el doctor tenga acceso al paciente
             if (!patient.doctors.contains(doctor)) {
                 throw IllegalAccessException("El doctor no tiene acceso a este paciente")
             }
 
-            // Verificar que el doctor tenga la especialidad
             if (doctor.specialty != specialty) {
                 throw IllegalAccessException("El doctor no tiene esta especialidad")
             }
@@ -143,7 +133,7 @@ class ReportService(
 
         val savedReport = reportRepository.save(report)
 
-        // Notificar a todos los doctores del paciente, excepto a quien creó el reporte
+        // Notify every doctor of the patient except the report's author.
         val recipients = patient.doctors.filter { it.id != doctor.id }
         if (recipients.isNotEmpty()) {
             try {
@@ -168,15 +158,10 @@ class ReportService(
     fun updateReport(id: Long, editReportRequest: EditReportRequest, doctor: AppUser, newFile: org.springframework.web.multipart.MultipartFile? = null): Report? {
         val report = getReportById(id) ?: return null
 
-        // Authorization is now handled in the controller
-        // No need for redundant checks here
-
-        // Resolver paciente si se proporciona un nuevo patientId
         val patient = if (editReportRequest.patientId != null) {
             val newPatient = patientService.getPatientById(editReportRequest.patientId)
                 ?: throw IllegalArgumentException("Paciente no encontrado")
 
-            // Verificar que el doctor tenga acceso al nuevo paciente (solo si no es admin)
             if (!isAdmin(doctor) && !newPatient.doctors.contains(doctor)) {
                 throw IllegalAccessException("El doctor no tiene acceso a este paciente")
             }
@@ -185,12 +170,10 @@ class ReportService(
             report.patient
         }
 
-        // Resolver especialidad si se proporciona un nuevo specialtyId
         val specialty = if (editReportRequest.specialtyId != null) {
             val newSpecialty = specialtyService.getSpecialtyById(editReportRequest.specialtyId)
                 ?: throw IllegalArgumentException("Especialidad no encontrada")
 
-            // Verificar que el doctor tenga la especialidad (solo si no es admin)
             if (!isAdmin(doctor) && doctor.specialty != newSpecialty) {
                 throw IllegalAccessException("El doctor no tiene esta especialidad")
             }
@@ -199,12 +182,11 @@ class ReportService(
             report.specialty
         }
 
-        // Manejar actualización del archivo si se proporciona
         var newFileUrl = report.fileUrl
         if (newFile != null && !newFile.isEmpty) {
             try {
-                // Routing: imágenes (jpg/jpeg/png por MIME) van por uploadImage,
-                // documentos por uploadDocument. La validación AND ya pasó en el controller.
+                // Images (jpg/jpeg/png by MIME) go through uploadImage, documents through
+                // uploadDocument. The controller has already validated extension and MIME.
                 val mime = newFile.contentType
                 val isImage = mime == "image/jpeg" || mime == "image/jpg" || mime == "image/png"
                 val uploadedFileUrl = if (isImage) {
@@ -216,7 +198,6 @@ class ReportService(
                     throw RuntimeException("Error al subir el nuevo archivo")
                 }
 
-                // Borrar el archivo anterior si existe
                 if (report.fileUrl.isNotBlank()) {
                     try {
                         logger.info("Attempting to delete old report file: {}", report.fileUrl)
@@ -238,7 +219,6 @@ class ReportService(
             }
         }
 
-        // Crear un nuevo reporte con los valores actualizados
         val updatedReport = Report(
             title = editReportRequest.title ?: report.title,
             patient = patient,
@@ -251,7 +231,7 @@ class ReportService(
 
         val savedReport = reportRepository.save(updatedReport)
 
-        // Notificar al dueño del reporte original (el doctor que lo creó) solo si no es él mismo
+        // Notify the original author, unless they made the edit.
         if (savedReport.doctor.id != doctor.id) {
             try {
                 val editorName = "${doctor.firstName} ${doctor.lastName}"
@@ -273,11 +253,7 @@ class ReportService(
     fun deleteReport(id: Long, doctor: AppUser): Boolean {
         val report = getReportById(id) ?: return false
 
-        // Authorization is now handled in the controller
-        // No need for redundant checks here
-
         return try {
-            // Eliminar archivo de Cloudinary usando método mejorado
             try {
                 logger.info("Attempting to delete report file: {}", report.fileUrl)
                 val deleted = cloudinaryService.deleteByUrl(report.fileUrl)
@@ -290,7 +266,6 @@ class ReportService(
                 logger.error("Error eliminando archivo {}", report.fileUrl, e)
             }
 
-            // Eliminar reporte de la base de datos
             reportRepository.deleteById(id)
             true
         } catch (e: Exception) {
@@ -331,15 +306,11 @@ class ReportService(
     }
 
     private fun canDoctorAccessReport(doctor: AppUser, report: Report): Boolean {
-        // El doctor puede acceder si es el creador o si tiene acceso al paciente
         return report.doctor.id == doctor.id || report.patient.doctors.contains(doctor)
     }
 
-    // ========================= PAGINATED METHODS =========================
-
     /**
      * Get all reports with pagination, optional filters, and sorting (for admins).
-     * Uses composable JPA Specifications instead of a combinatorial when chain.
      */
     fun getAllReportsPaginated(
         patientId: Long? = null,
@@ -357,7 +328,6 @@ class ReportService(
         return reportRepository.findAll(spec, pageable)
     }
 
-    // Overload for callers that already built a Pageable (backward compat — sort fields ignored)
     fun getAllReportsPaginated(
         patientId: Long? = null,
         specialtyId: Long? = null,
@@ -372,7 +342,6 @@ class ReportService(
 
     /**
      * Get reports for a doctor with pagination, optional filters, and sorting.
-     * Uses composable JPA Specifications instead of a combinatorial when chain.
      */
     fun getReportsForDoctorPaginated(
         doctor: AppUser,
@@ -395,7 +364,6 @@ class ReportService(
         return reportRepository.findAll(spec, pageable)
     }
 
-    // Overload for callers that already built a Pageable (backward compat — sort fields ignored)
     fun getReportsForDoctorPaginated(
         doctor: AppUser,
         patientId: Long? = null,

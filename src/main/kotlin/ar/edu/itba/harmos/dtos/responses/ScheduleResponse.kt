@@ -3,10 +3,8 @@ package ar.edu.itba.harmos.dtos.responses
 import ar.edu.itba.harmos.models.Schedule
 import java.time.DayOfWeek
 
-// DTO anidado para la información del doctor
 data class DoctorScheduleResponse(val id: Long, val firstName: String, val lastName: String)
 
-// DTO anidado para la información del paciente
 data class PatientScheduleResponse(val id: Long, val firstName: String, val lastName: String)
 
 data class ScheduleResponse(

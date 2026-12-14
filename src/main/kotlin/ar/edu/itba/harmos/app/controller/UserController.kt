@@ -140,7 +140,7 @@ class UserController(
 
         logger.debug("Forgot-password request received")
 
-        // Attempt to create the reset token; do NOT reveal whether the user exists
+        // Do not reveal whether the user exists.
         return try {
             appUserService.createPasswordResetTokenForUser(forgotPasswordRequest.email.trim())
             logger.info("Forgot-password flow completed for request")

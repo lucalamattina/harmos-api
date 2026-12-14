@@ -16,15 +16,6 @@ import java.time.LocalDateTime
 import java.util.NoSuchElementException
 import java.util.Optional
 
-// ⚠️ Potential bug — markAsRead creates a NEW Notification object (copy) rather than
-// mutating the existing entity in-place before saving. While functionally correct for
-// returning read=true, it means the JPA entity being saved is detached from the original
-// managed instance. In a real @Transactional context this is harmless because the ID is
-// preserved and Hibernate will issue an UPDATE, but it is an unusual pattern that
-// deviates from idiomatic JPA (update-the-managed-entity, let flush save it). If the
-// entity gains more fields in the future, the manual copy block will silently drop them.
-// Consider using a mutable `var read` field and updating it in-place instead.
-
 @ExtendWith(MockitoExtension::class)
 class NotificationServiceTest {
 
@@ -36,10 +27,6 @@ class NotificationServiceTest {
     fun setUp() {
         service = NotificationService(notificationRepository)
     }
-
-    // ------------------------------------------------------------------
-    // Helpers
-    // ------------------------------------------------------------------
 
     private fun createUser(id: Long = 1L) = AppUser(
         email = "u@test.com",
@@ -67,10 +54,6 @@ class NotificationServiceTest {
         updatedAt = LocalDateTime.of(2024, 1, 15, 10, 0),
         id = id
     )
-
-    // ------------------------------------------------------------------
-    // Group 1 — getById
-    // ------------------------------------------------------------------
 
     @Test
     fun `getById returns notification when user is the owner`() {
@@ -111,10 +94,6 @@ class NotificationServiceTest {
             service.getById(10L, caller)
         }
     }
-
-    // ------------------------------------------------------------------
-    // Group 2 — markAsRead
-    // ------------------------------------------------------------------
 
     @Test
     fun `markAsRead returns notification unchanged when already read`() {
@@ -172,10 +151,6 @@ class NotificationServiceTest {
         verify(notificationRepository, never()).save(any())
     }
 
-    // ------------------------------------------------------------------
-    // Group 3 — getAll / getUnread
-    // ------------------------------------------------------------------
-
     @Test
     fun `getAll delegates to repository and returns list`() {
         // Given
@@ -210,10 +185,6 @@ class NotificationServiceTest {
         assertThat(result).allMatch { !it.read }
         verify(notificationRepository).findByUserAndReadFalseOrderByDateDesc(user)
     }
-
-    // ------------------------------------------------------------------
-    // Group 4 — create / createBatch
-    // ------------------------------------------------------------------
 
     @Test
     fun `create delegates to repository save`() {

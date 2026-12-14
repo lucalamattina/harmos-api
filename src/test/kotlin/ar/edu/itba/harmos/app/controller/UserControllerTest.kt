@@ -57,8 +57,6 @@ class UserControllerTest {
         return PasswordResetToken(user = user, token = "some-token", expiryDate = expiry, id = 1L)
     }
 
-    // ========================= create-reset-token =========================
-
     @Test
     fun `createResetToken delegates to createPasswordResetTokenForUser (email is sent)`() {
         mockMvc.perform(post("/users/create-reset-token").param("email", "user@example.com"))
@@ -68,8 +66,6 @@ class UserControllerTest {
         verify(appUserService).createPasswordResetTokenForUser("user@example.com")
         verify(appUserService, never()).createPasswordResetToken(anyString())
     }
-
-    // ========================= forgot-password user-existence oracle =========================
 
     @Test
     fun `forgotPassword returns 200 with generic message when user does not exist`() {
@@ -122,8 +118,6 @@ class UserControllerTest {
             .andExpect(jsonPath("$.message").value("If the email is registered, a reset link will be sent"))
     }
 
-    // ========================= validate-reset-token =========================
-
     @Test
     fun `validateResetToken returns 404 when token does not exist`() {
         `when`(passwordResetTokenRepository.findByToken("missing")).thenReturn(null)
@@ -151,8 +145,6 @@ class UserControllerTest {
         mockMvc.perform(get("/users/validate-reset-token").param("token", "some-token"))
             .andExpect(status().isOk)
     }
-
-    // ========================= reset-password =========================
 
     @Test
     fun `resetPassword returns 200 when token is valid and password is reset`() {

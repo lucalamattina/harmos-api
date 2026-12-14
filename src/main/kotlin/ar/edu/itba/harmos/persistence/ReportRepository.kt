@@ -9,7 +9,6 @@ import org.springframework.stereotype.Repository
 
 @Repository
 interface ReportRepository : PagingAndSortingRepository<Report, Long>, JpaSpecificationExecutor<Report> {
-    // Non-paginated methods (for backward compatibility)
     fun findByPatientId(patientId: Long): List<Report>
     fun findByDoctorId(doctorId: Long): List<Report>
     fun findBySpecialtyId(specialtyId: Long): List<Report>

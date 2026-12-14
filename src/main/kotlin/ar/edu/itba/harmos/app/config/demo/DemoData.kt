@@ -33,7 +33,7 @@ data class DemoNotification(val userKey: String, val message: String, val read: 
                             val announcementKey: String? = null, val reportKey: String? = null)
 
 /**
- * Datos fijos para la demo de la defensa de tesis. Todos los nombres son inventados.
+ * Fixed data for the thesis defense demo. All names are made up.
  */
 object DemoData {
 
@@ -102,14 +102,14 @@ object DemoData {
         hour(TUESDAY, 9, "jurado3", "p7"),
         hour(WEDNESDAY, 11, "jurado3", "p8"),
         hour(FRIDAY, 15, "jurado3", "p7"),
-        // La coterapeuta queda libre martes y jueves de 10 a 12 para el paso 4 del guion.
+        // The co-therapist is free Tuesday and Thursday 10 to 12 for step 4 of the script.
         session45(MONDAY, 10, "coterapeuta", "p1"),
         session45(WEDNESDAY, 14, "coterapeuta", "p10"),
         session45(FRIDAY, 9, "coterapeuta", "p12"),
         session45(MONDAY, 16, "coterapeuta", "p12"),
         hour(MONDAY, 11, "to1", "p1"),
         hour(THURSDAY, 10, "to1", "p8"),
-        // Renata ya fue dada de alta pero su turno sigue en la agenda: en el guion la directora lo borra.
+        // Renata was already discharged but her schedule is still on the calendar: in the script the director deletes it.
         hour(THURSDAY, 11, "to1", "p14"),
         hour(TUESDAY, 10, "to2", "p4"),
         hour(WEDNESDAY, 16, "to2", "p11"),
@@ -197,9 +197,9 @@ object DemoData {
     val notifications: List<DemoNotification> = buildNotifications()
 
     /**
-     * Por cada terapeuta y juez: bienvenida (leída), el anuncio general más reciente (sin leer),
-     * el anuncio dirigido más reciente de su especialidad (leído) y el informe más reciente de
-     * un colega sobre uno de sus pacientes (sin leer). Mismos textos que genera la aplicación.
+     * For each therapist and judge: welcome (read), the latest general announcement (unread),
+     * the latest announcement for their specialty (read) and the latest report by a
+     * colleague about one of their patients (unread). Same texts the application generates.
      */
     private fun buildNotifications(): List<DemoNotification> {
         val byKey = users.associateBy { it.key }

@@ -27,7 +27,6 @@ class AsyncNotificationService(
         logger.info("Starting async notification processing for announcement ${announcement.id} on thread: ${Thread.currentThread().name}")
         
         try {
-            // Get all users with matching specialties in batches
             val batchSize = 100
             var page = 0
             var hasMoreUsers = true
@@ -39,7 +38,6 @@ class AsyncNotificationService(
                 
                 if (users.isEmpty()) break
                 
-                // Create notifications in batch
                 val notifications = users
                     .filter { it.id != createdBy.id }
                     .map { user ->
@@ -50,13 +48,11 @@ class AsyncNotificationService(
                         )
                     }
                 
-                // Batch save notifications
                 if (notifications.isNotEmpty()) {
                     notificationService.createBatch(notifications)
                     totalNotifications += notifications.size
                     logger.debug("Created ${notifications.size} notifications for page $page")
                     
-                    // Send emails asynchronously in background
                     sendAnnouncementEmailsAsync(announcement, users.filter { it.id != createdBy.id })
                 }
                 

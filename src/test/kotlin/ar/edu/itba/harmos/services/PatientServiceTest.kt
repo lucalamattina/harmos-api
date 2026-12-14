@@ -45,8 +45,6 @@ class PatientServiceTest {
         roles = mutableSetOf(), id = id
     )
 
-    // ========================= updatePatient =========================
-
     @Test
     fun `updatePatient throws RuntimeException when patient does not exist`() {
         // Given
@@ -134,8 +132,6 @@ class PatientServiceTest {
         assertThat(result.lastName).isEqualTo("Doe")
     }
 
-    // ========================= addDoctorToPatient =========================
-
     @Test
     fun `addDoctorToPatient returns false when patient does not exist`() {
         `when`(patientRepository.existsById(1L)).thenReturn(false)
@@ -159,8 +155,6 @@ class PatientServiceTest {
         assertThat(result).isTrue
         verify(patientRepository).addDoctorToPatient(1L, 10L)
     }
-
-    // ========================= removeDoctorFromPatient =========================
 
     @Test
     fun `removeDoctorFromPatient returns false when patient does not exist`() {

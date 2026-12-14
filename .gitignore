@@ -23,7 +23,7 @@ target/
 pom.xml.lock
 .mvn/wrapper/maven-wrapper.jar
 
-# Android Studio files (si aplica)
+# Android Studio files
 .android/
 *.apk
 *.apks
@@ -32,7 +32,7 @@ pom.xml.lock
 local.properties
 /app/build
 
-# Native build output (si aplica)
+# Native build output
 /jniLibs
 
 # Kotlin Native cached libraries

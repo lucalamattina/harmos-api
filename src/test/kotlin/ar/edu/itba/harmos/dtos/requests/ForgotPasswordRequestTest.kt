@@ -5,8 +5,6 @@ import org.junit.jupiter.api.Test
 
 class ForgotPasswordRequestTest {
 
-    // ===================== isValid =====================
-
     @Test
     fun `isValid returns true for well-formed email`() {
         assertThat(ForgotPasswordRequest("user@example.com").isValid()).isTrue
@@ -32,8 +30,6 @@ class ForgotPasswordRequestTest {
     fun `isValid returns false for email with equals sign`() {
         assertThat(ForgotPasswordRequest("user=x@domain.com").isValid()).isFalse
     }
-
-    // ===================== getValidationError =====================
 
     @Test
     fun `getValidationError returns null for structurally valid email`() {
@@ -64,8 +60,6 @@ class ForgotPasswordRequestTest {
     fun `getValidationError returns error for email with equals sign`() {
         assertThat(ForgotPasswordRequest("user=x@domain.com").getValidationError()).isNotNull
     }
-
-    // ===================== consistency (F-03 resolved) =====================
 
     @Test
     fun `isValid and getValidationError are consistent — isValid is true iff getValidationError is null`() {

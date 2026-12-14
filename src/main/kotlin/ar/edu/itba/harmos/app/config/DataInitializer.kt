@@ -29,8 +29,8 @@ import org.springframework.transaction.annotation.Transactional
 import java.time.LocalDateTime
 
 /**
- * Carga los datos de la demo (DemoData) al arrancar, solo si app.database.repopulate=true
- * (variable de entorno REPOPULATE). Borra todos los datos existentes antes de cargar.
+ * Loads the demo data (DemoData) on startup, only when app.database.repopulate=true
+ * (REPOPULATE environment variable). Deletes all existing data before loading.
  */
 @Component
 class DataInitializer(

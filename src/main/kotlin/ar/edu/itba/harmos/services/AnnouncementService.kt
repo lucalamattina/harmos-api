@@ -48,7 +48,6 @@ class AnnouncementService(
         )
         val savedAnnouncement = announcementRepository.save(announcement)
 
-        // Process notifications asynchronously using separate service
         asyncNotificationService.processAnnouncementNotificationsAsync(
             savedAnnouncement, 
             specialties.toList(), 
@@ -122,7 +121,6 @@ class AnnouncementService(
         try {
             logger.info("Deleting announcement $id with ${announcement.images.size} images and ${announcement.files.size} files")
 
-            // Eliminar imágenes de Cloudinary
             announcement.images.forEach { imageUrl ->
                 try {
                     logger.debug("Attempting to delete image: $imageUrl")
@@ -136,7 +134,6 @@ class AnnouncementService(
                 }
             }
 
-            // Eliminar archivos de Cloudinary
             announcement.files.forEach { fileUrl ->
                 try {
                     logger.debug("Attempting to delete file: $fileUrl")
@@ -150,7 +147,6 @@ class AnnouncementService(
                 }
             }
 
-            // Eliminar anuncio de la base de datos
             logger.debug("Deleting announcement from database")
             announcementRepository.deleteById(id)
             logger.info("Announcement $id deleted successfully")

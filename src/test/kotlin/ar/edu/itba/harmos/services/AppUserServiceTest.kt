@@ -58,8 +58,6 @@ class AppUserServiceTest {
         return PasswordResetToken(user = user, token = UUID.randomUUID().toString(), expiryDate = expiry, id = 1L)
     }
 
-    // ========================= createPasswordResetToken =========================
-
     @Test
     fun `createPasswordResetToken returns null when user does not exist`() {
         // Given
@@ -103,8 +101,6 @@ class AppUserServiceTest {
         assertThat(token).matches("[0-9a-f-]{36}") // UUID format
     }
 
-    // ========================= createPasswordResetTokenForUser =========================
-
     @Test
     fun `createPasswordResetTokenForUser returns false when user does not exist`() {
         // Given
@@ -132,8 +128,6 @@ class AppUserServiceTest {
         assertThat(result).isTrue
         verify(emailService).sendPasswordResetEmail(anyString(), anyString())
     }
-
-    // ========================= resetPassword =========================
 
     @Test
     fun `resetPassword returns false when token is not found`() {
@@ -182,8 +176,6 @@ class AppUserServiceTest {
         verify(appUserRepository).save(user)
         verify(passwordResetTokenRepository).delete(token)
     }
-
-    // ========================= validatePasswordResetToken =========================
 
     @Test
     fun `validatePasswordResetToken returns false when token is not found`() {

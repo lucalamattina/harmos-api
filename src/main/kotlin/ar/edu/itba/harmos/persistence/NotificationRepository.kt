@@ -14,7 +14,6 @@ interface NotificationRepository : JpaRepository<Notification, Long> {
 
     fun findByUser(user: AppUser): List<Notification>
 
-    // Ordenar por fecha descendente (más recientes primero)
     @Query("""
         SELECT n FROM Notification n 
         WHERE n.user = :user AND n.read = false 
