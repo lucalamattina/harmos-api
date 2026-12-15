@@ -5,15 +5,15 @@ import javax.validation.constraints.NotBlank
 import javax.validation.constraints.Size
 
 data class EmailRequest(
-    @field:NotBlank(message = "Recipient email is required")
-    @field:Email(message = "Recipient must be a valid email address")
-    @field:Size(max = 255, message = "Recipient email must not exceed 255 characters")
+    @field:NotBlank(message = "El email del destinatario es obligatorio.")
+    @field:Email(message = "El email del destinatario no es válido.")
+    @field:Size(max = 255, message = "El email del destinatario no puede exceder 255 caracteres.")
     val to: String,
 
-    @field:NotBlank(message = "Subject is required")
-    @field:Size(max = 255, message = "Subject must not exceed 255 characters")
+    @field:NotBlank(message = "El asunto es obligatorio.")
+    @field:Size(max = 255, message = "El asunto no puede exceder 255 caracteres.")
     val subject: String,
 
-    @field:NotBlank(message = "Body is required")
+    @field:NotBlank(message = "El cuerpo del mail es obligatorio.")
     val body: String
 )

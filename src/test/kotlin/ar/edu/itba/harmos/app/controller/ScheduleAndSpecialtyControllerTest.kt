@@ -82,22 +82,23 @@ class ScheduleAndSpecialtyControllerTest {
         @Test
         fun `create returns 404 when the doctor or patient does not exist`() {
             mockMvc.perform(post("/schedules").contentType(MediaType.APPLICATION_JSON).content(body(doctorId = 99)))
-                .andExpect(status().isNotFound).andExpect(jsonPath("$.error").value("Doctor not found"))
+                .andExpect(status().isNotFound).andExpect(jsonPath("$.error").value("No se encontró el terapeuta."))
             mockMvc.perform(post("/schedules").contentType(MediaType.APPLICATION_JSON).content(body(patientId = 99)))
-                .andExpect(status().isNotFound).andExpect(jsonPath("$.error").value("Patient not found"))
+                .andExpect(status().isNotFound).andExpect(jsonPath("$.error").value("No se encontró el paciente."))
         }
 
         @Test
         fun `create returns 400 for an out-of-range hour`() {
             mockMvc.perform(post("/schedules").contentType(MediaType.APPLICATION_JSON).content(body().replace("\"hourFrom\":9", "\"hourFrom\":25")))
                 .andExpect(status().isBadRequest)
-                .andExpect(jsonPath("$.errors.hourFrom").exists())
+                .andExpect(jsonPath("$.errors.hourFrom").value("La hora de inicio debe estar entre 0 y 23."))
         }
 
         @Test
         fun `create without duration or end time returns 500`() {
             mockMvc.perform(post("/schedules").contentType(MediaType.APPLICATION_JSON).content(body(extra = "\"hourTo\":11")))
                 .andExpect(status().isInternalServerError)
+                .andExpect(jsonPath("$.error").value("Ocurrió un error inesperado."))
             verify(scheduleRepository, never()).save(mAny<Schedule>())
         }
 

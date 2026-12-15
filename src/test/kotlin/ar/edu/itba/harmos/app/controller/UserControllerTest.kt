@@ -1,5 +1,6 @@
 package ar.edu.itba.harmos.app.controller
 
+import ar.edu.itba.harmos.exceptions.GlobalExceptionHandler
 import ar.edu.itba.harmos.models.AppUser
 import ar.edu.itba.harmos.models.PasswordResetToken
 import ar.edu.itba.harmos.persistence.PasswordResetTokenRepository
@@ -8,6 +9,7 @@ import ar.edu.itba.harmos.services.AppUserService
 import ar.edu.itba.harmos.services.CloudinaryService
 import ar.edu.itba.harmos.services.ScheduleService
 import ar.edu.itba.harmos.services.SpecialtyService
+import ar.edu.itba.harmos.testutil.bootLikeJsonConverter
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
@@ -44,7 +46,10 @@ class UserControllerTest {
             cloudinaryService
         )
         // Standalone setup: no Spring context, no security filters, full controller logic
-        mockMvc = MockMvcBuilders.standaloneSetup(controller).build()
+        mockMvc = MockMvcBuilders.standaloneSetup(controller)
+            .setControllerAdvice(GlobalExceptionHandler())
+            .setMessageConverters(bootLikeJsonConverter())
+            .build()
     }
 
     private fun createUser() = AppUser(
@@ -168,5 +173,29 @@ class UserControllerTest {
                 .content("""{"token":"bad-token","newPassword":"newPass1234"}""")
         )
             .andExpect(status().isBadRequest)
+    }
+
+    @Test
+    fun `getById returns the first and last name separately`() {
+        `when`(appUserService.getAppUserById(1L)).thenReturn(createUser())
+
+        mockMvc.perform(get("/users/1"))
+            .andExpect(status().isOk)
+            .andExpect(jsonPath("$.name").value("A B"))
+            .andExpect(jsonPath("$.firstName").value("A"))
+            .andExpect(jsonPath("$.lastName").value("B"))
+    }
+
+    @Test
+    fun `create explains in Spanish why the data is rejected`() {
+        mockMvc.perform(
+            post("/users")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""{"email":"nope","password":"1234567","firstName":"","lastName":"B","phone":"0","specialty":null,"roles":["DOCTOR"]}""")
+        )
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.errors.password").value("La contraseña debe tener al menos 8 caracteres."))
+            .andExpect(jsonPath("$.errors.email").value("Ingresá un email válido."))
+            .andExpect(jsonPath("$.errors.firstName").value("El nombre es obligatorio."))
     }
 }

@@ -11,12 +11,12 @@ class GlobalExceptionHandler {
 
     @ExceptionHandler(RuntimeException::class)
     fun handleRuntimeException(e: RuntimeException): ResponseEntity<Map<String, String>> {
-        return ResponseEntity(mapOf("error" to "An unexpected error occurred"), HttpStatus.INTERNAL_SERVER_ERROR)
+        return ResponseEntity(mapOf("error" to "Ocurrió un error inesperado."), HttpStatus.INTERNAL_SERVER_ERROR)
     }
 
     @ExceptionHandler(NoSuchElementException::class)
     fun handleNotFound(e: NoSuchElementException): ResponseEntity<Map<String, String>> {
-        return ResponseEntity(mapOf("error" to "Resource not found"), HttpStatus.NOT_FOUND)
+        return ResponseEntity(mapOf("error" to "No se encontró lo que buscabas."), HttpStatus.NOT_FOUND)
     }
 
     @ExceptionHandler(UserHasReportsException::class)
@@ -26,7 +26,7 @@ class GlobalExceptionHandler {
 
     @ExceptionHandler(MethodArgumentNotValidException::class)
     fun handleValidation(e: MethodArgumentNotValidException): ResponseEntity<Map<String, Any>> {
-        val errors = e.bindingResult.fieldErrors.associate { it.field to (it.defaultMessage ?: "Invalid value") }
+        val errors = e.bindingResult.fieldErrors.associate { it.field to (it.defaultMessage ?: "Valor inválido.") }
         return ResponseEntity(mapOf("errors" to errors), HttpStatus.BAD_REQUEST)
     }
 }

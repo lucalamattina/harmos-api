@@ -8,6 +8,8 @@ data class AppUserResponse (
     val id: Long,
     val email: String,
     val name: String,
+    val firstName: String,
+    val lastName: String,
     val phone: String,
     val specialty: String?,
     val roles: List<String>
@@ -18,6 +20,8 @@ data class AppUserResponse (
                 appUser.id,
                 appUser.email,
                 appUser.name,
+                appUser.firstName,
+                appUser.lastName,
                 appUser.phone,
                 appUser.specialty?.name,
                 appUser.roles.map { it.role }.toList()
