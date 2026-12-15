@@ -200,6 +200,19 @@ class ServiceQueriesJpaTest {
     }
 
     @Test
+    fun `Nunez and Núñez find each other`() {
+        val ids = listOf("Nunez", "Núñez").map {
+            em.persist(Patient("Pablo", it, "7", PatientStatus.ACTIVE, mutableListOf(), emptyList())).id
+        }
+        em.flush()
+
+        listOf("Nunez", "Núñez", "nuñez").forEach { name ->
+            val found = patientService.getPatients(name, null, null, null, null, PageRequest.of(0, 50)).content.map { it.id }
+            assertThat(found).containsExactlyInAnyOrderElementsOf(ids)
+        }
+    }
+
+    @Test
     fun `findUsersBySpecialties returns users with those specialties`() {
         val emails = appUserService.findUsersBySpecialties(listOf(fono), 0, 10).map { it.email }
         assertThat(emails).containsExactly("bruno@t.com")
