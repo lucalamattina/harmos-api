@@ -9,6 +9,8 @@ import ar.edu.itba.harmos.models.Specialty
 import ar.edu.itba.harmos.models.PasswordResetToken
 import ar.edu.itba.harmos.persistence.AppUserRepository
 import ar.edu.itba.harmos.persistence.RoleRepository
+import ar.edu.itba.harmos.persistence.containsText
+import ar.edu.itba.harmos.persistence.matchesFullName
 import ar.edu.itba.harmos.persistence.PasswordResetTokenRepository
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
@@ -113,23 +115,9 @@ class AppUserService(
         val spec = Specification<AppUser> { root, _, criteriaBuilder ->
             val predicates = mutableListOf<Predicate>()
 
-            email?.let {
-                predicates.add(criteriaBuilder.like(criteriaBuilder.lower(root.get("email")), "%${it.lowercase()}%"))
-            }
+            email?.let { predicates.add(criteriaBuilder.containsText(root.get("email"), it)) }
 
-            name?.let {
-                val nameParts = it.split(" ").map { part -> part.lowercase() }
-                val namePredicates = mutableListOf<Predicate>()
-                for (part in nameParts) {
-                    namePredicates.add(
-                        criteriaBuilder.or(
-                            criteriaBuilder.like(criteriaBuilder.lower(root.get("firstName")), "%$part%"),
-                            criteriaBuilder.like(criteriaBuilder.lower(root.get("lastName")), "%$part%")
-                        )
-                    )
-                }
-                predicates.add(criteriaBuilder.and(*namePredicates.toTypedArray()))
-            }
+            name?.let { predicates.add(criteriaBuilder.matchesFullName(root, it)) }
 
             specialties?.let { specialtyNames ->
                 if (specialtyNames.isNotEmpty()) {
