@@ -16,4 +16,6 @@ interface ReportRepository : PagingAndSortingRepository<Report, Long>, JpaSpecif
     fun findByPatientIdOrderByDateDesc(patientId: Long): List<Report>
     fun findByPatientIdAndSpecialtyIdOrderByDateDesc(patientId: Long, specialtyId: Long): List<Report>
     fun findByDoctorIdOrderByDateDesc(doctorId: Long): List<Report>
+    fun existsByDoctorId(doctorId: Long): Boolean
+    fun existsBySpecialtyId(specialtyId: Long): Boolean
 }

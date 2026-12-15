@@ -87,9 +87,7 @@ class SpecialtyController(
 
     @ExceptionHandler(DataIntegrityViolationException::class)
     fun handleDataIntegrityViolationException(ex: DataIntegrityViolationException): ResponseEntity<Map<String, String>> {
-        val response = mutableMapOf<String, String>()
-        response["error"] = "Cannot delete specialty because it is still in use."
-        response["details"] = "This specialty is referenced by one or more announcements. Please remove or update those references before deleting the specialty."
+        val response = mapOf("error" to "No se puede eliminar esta especialidad porque tiene informes.")
         return ResponseEntity.status(HttpStatus.CONFLICT).body(response)
     }
 }

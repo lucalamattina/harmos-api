@@ -6,13 +6,17 @@ import ar.edu.itba.harmos.models.Specialty
 import ar.edu.itba.harmos.persistence.SpecialtyRepository
 import ar.edu.itba.harmos.persistence.AppUserRepository
 import ar.edu.itba.harmos.persistence.AnnouncementRepository
+import ar.edu.itba.harmos.persistence.ReportRepository
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
 
 @Service
 class SpecialtyService(
     private val specialtyRepository: SpecialtyRepository,
     private val appUserRepository: AppUserRepository,
-    private val announcementRepository: AnnouncementRepository
+    private val announcementRepository: AnnouncementRepository,
+    private val reportRepository: ReportRepository
 ) {
 
     fun createSpecialty(createSpecialtyRequest: CreateSpecialtyRequest): Specialty? {
@@ -39,12 +43,12 @@ class SpecialtyService(
         return specialtyRepository.findAll()
     }
 
+    @Transactional
     fun deletePatientById(id: Long): Boolean {
-        val specialtyOpt = specialtyRepository.findById(id)
-        if (!specialtyOpt.isPresent) {
-            return false
-        }                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   
-        val specialty = specialtyOpt.get()
+        val specialty = specialtyRepository.findById(id).orElse(null) ?: return false
+        if (reportRepository.existsBySpecialtyId(id)) {
+            throw DataIntegrityViolationException("Specialty $id is used by reports")
+        }
         appUserRepository.findAll().forEach { user ->
             if (user.specialty == specialty) {
                 user.specialty = null

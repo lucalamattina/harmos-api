@@ -19,6 +19,11 @@ class GlobalExceptionHandler {
         return ResponseEntity(mapOf("error" to "Resource not found"), HttpStatus.NOT_FOUND)
     }
 
+    @ExceptionHandler(UserHasReportsException::class)
+    fun handleUserHasReports(e: UserHasReportsException): ResponseEntity<Map<String, String?>> {
+        return ResponseEntity(mapOf("error" to e.message), HttpStatus.CONFLICT)
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException::class)
     fun handleValidation(e: MethodArgumentNotValidException): ResponseEntity<Map<String, Any>> {
         val errors = e.bindingResult.fieldErrors.associate { it.field to (it.defaultMessage ?: "Invalid value") }

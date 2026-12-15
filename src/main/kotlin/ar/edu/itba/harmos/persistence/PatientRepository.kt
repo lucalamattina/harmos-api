@@ -24,4 +24,8 @@ interface PatientRepository : JpaRepository<Patient, Long>, JpaSpecificationExec
         nativeQuery = true
     )
     fun removeDoctorFromPatient(@Param("patientId") patientId: Long, @Param("doctorId") doctorId: Long)
+
+    @Modifying
+    @Query(value = "DELETE FROM patient_doctor WHERE doctor_id = :doctorId", nativeQuery = true)
+    fun removeDoctorFromAllPatients(@Param("doctorId") doctorId: Long)
 }

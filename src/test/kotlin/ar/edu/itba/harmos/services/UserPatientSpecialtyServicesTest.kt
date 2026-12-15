@@ -11,9 +11,12 @@ import ar.edu.itba.harmos.models.PatientStatus
 import ar.edu.itba.harmos.models.Specialty
 import ar.edu.itba.harmos.persistence.AnnouncementRepository
 import ar.edu.itba.harmos.persistence.AppUserRepository
+import ar.edu.itba.harmos.persistence.NotificationRepository
 import ar.edu.itba.harmos.persistence.PasswordResetTokenRepository
 import ar.edu.itba.harmos.persistence.PatientRepository
+import ar.edu.itba.harmos.persistence.ReportRepository
 import ar.edu.itba.harmos.persistence.RoleRepository
+import ar.edu.itba.harmos.persistence.ScheduleRepository
 import ar.edu.itba.harmos.persistence.SpecialtyRepository
 import ar.edu.itba.harmos.testutil.Fixtures
 import ar.edu.itba.harmos.testutil.mAny
@@ -52,7 +55,9 @@ class UserPatientSpecialtyServicesTest {
             encoder = mock(PasswordEncoder::class.java)
             service = AppUserService(
                 users, roles, encoder, specialtyService,
-                mock(PasswordResetTokenRepository::class.java), mock(EmailService::class.java), "http://front"
+                mock(PasswordResetTokenRepository::class.java), mock(EmailService::class.java),
+                mock(ReportRepository::class.java), mock(ScheduleRepository::class.java),
+                mock(PatientRepository::class.java), mock(NotificationRepository::class.java), "http://front"
             )
             `when`(users.save(mAny<AppUser>())).thenAnswer { it.arguments[0] }
             `when`(encoder.encode(anyString())).thenAnswer { "enc(" + it.arguments[0] + ")" }
@@ -182,7 +187,7 @@ class UserPatientSpecialtyServicesTest {
         fun setUp() {
             patients = mock(PatientRepository::class.java)
             users = mock(AppUserRepository::class.java)
-            service = PatientService(patients, users)
+            service = PatientService(patients, users, mock(ScheduleRepository::class.java))
             `when`(patients.save(mAny<Patient>())).thenAnswer { it.arguments[0] }
         }
 
@@ -235,7 +240,9 @@ class UserPatientSpecialtyServicesTest {
         @BeforeEach
         fun setUp() {
             repo = mock(SpecialtyRepository::class.java)
-            service = SpecialtyService(repo, mock(AppUserRepository::class.java), mock(AnnouncementRepository::class.java))
+            service = SpecialtyService(
+                repo, mock(AppUserRepository::class.java), mock(AnnouncementRepository::class.java), mock(ReportRepository::class.java)
+            )
             `when`(repo.save(mAny<Specialty>())).thenAnswer { it.arguments[0] }
         }
 

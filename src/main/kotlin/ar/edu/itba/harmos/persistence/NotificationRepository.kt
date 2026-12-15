@@ -3,6 +3,7 @@ package ar.edu.itba.harmos.persistence
 import ar.edu.itba.harmos.models.Notification
 import ar.edu.itba.harmos.models.AppUser
 import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Modifying
 import org.springframework.data.jpa.repository.Query
 import org.springframework.data.repository.query.Param
 import org.springframework.stereotype.Repository
@@ -27,4 +28,8 @@ interface NotificationRepository : JpaRepository<Notification, Long> {
         ORDER BY n.date DESC
     """)
     fun findByUserOrderByDateDesc(@Param("user") user: AppUser): List<Notification>
+
+    @Modifying
+    @Query("DELETE FROM Notification n WHERE n.user.id = :userId")
+    fun deleteByUserId(@Param("userId") userId: Long)
 } 
