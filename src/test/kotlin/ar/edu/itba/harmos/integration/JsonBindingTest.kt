@@ -2,6 +2,8 @@ package ar.edu.itba.harmos.integration
 
 import ar.edu.itba.harmos.dtos.requests.CreateAnnouncementRequest
 import ar.edu.itba.harmos.dtos.requests.CreatePatientRequest
+import ar.edu.itba.harmos.dtos.requests.CreateSpecialtyRequest
+import ar.edu.itba.harmos.dtos.requests.EditSpecialtyRequest
 import ar.edu.itba.harmos.models.PatientStatus
 import com.fasterxml.jackson.databind.ObjectMapper
 import com.fasterxml.jackson.databind.exc.ValueInstantiationException
@@ -19,6 +21,14 @@ class JsonBindingTest {
     fun `requests deserialize when every field is present`() {
         val req = mapper.readValue("""{"title":"a","content":"b","specialties":["Kine"]}""", CreateAnnouncementRequest::class.java)
         assertThat(req.specialties).containsExactly("Kine")
+    }
+
+    @Test
+    fun `specialty requests read the name and ignore other fields`() {
+        listOf("""{"name":"Kine"}""", """{"name":"Kine","data":"Adultos"}""").forEach { json ->
+            assertThat(mapper.readValue(json, CreateSpecialtyRequest::class.java).name).isEqualTo("Kine")
+            assertThat(mapper.readValue(json, EditSpecialtyRequest::class.java).name).isEqualTo("Kine")
+        }
     }
 
     @Test

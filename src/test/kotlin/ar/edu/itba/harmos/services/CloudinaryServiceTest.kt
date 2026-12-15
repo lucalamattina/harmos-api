@@ -132,7 +132,8 @@ class CloudinaryServiceTest {
             assertThat(url).isEqualTo("https://cdn/img.png")
             val params = mapCaptor()
             verify(uploader).upload(any(), params.capture())
-            assertThat(params.value["folder"]).isEqualTo("harmos/announcements")
+            assertThat(params.value["public_id"] as String).startsWith("harmos/announcements/")
+            assertThat(params.value).doesNotContainKey("folder")
             assertThat(params.value["resource_type"]).isEqualTo("image")
             assertThat(params.value["crop"]).isEqualTo("limit")
         }
@@ -151,6 +152,44 @@ class CloudinaryServiceTest {
         }
 
         @Test
+        fun `uploadImage keeps the file name in the public_id`() {
+            `when`(uploader.upload(any(), anyMap<Any, Any>())).thenReturn(mapOf("secure_url" to "u"))
+
+            service.uploadImage(image(name = "jornada-juego.png"), "reports")
+
+            val params = mapCaptor()
+            verify(uploader).upload(any(), params.capture())
+            val publicId = params.value["public_id"] as String
+            assertThat(publicId).matches("harmos/reports/jornada-juego_\\d+")
+            assertThat(service.extractFilenameFromUrl("https://res.cloudinary.com/c/image/authenticated/s--x--/v1/$publicId.png"))
+                .isEqualTo("jornada-juego.png")
+        }
+
+        @Test
+        fun `uploads replace accented letters with plain ones`() {
+            `when`(uploader.upload(any(), anyMap<Any, Any>())).thenReturn(mapOf("secure_url" to "u"))
+
+            service.uploadImage(image(name = "Evaluación.png"), "reports")
+            service.uploadDocument(document(name = "Año.pdf"), "reports")
+
+            val params = mapCaptor()
+            verify(uploader, times(2)).upload(any(), params.capture())
+            assertThat(params.allValues[0]["public_id"] as String).startsWith("harmos/reports/Evaluacion_")
+            assertThat(params.allValues[1]["public_id"] as String).startsWith("harmos/reports/Ano_")
+        }
+
+        @Test
+        fun `uploads use a generic name when no character is allowed`() {
+            `when`(uploader.upload(any(), anyMap<Any, Any>())).thenReturn(mapOf("secure_url" to "u"))
+
+            service.uploadImage(image(name = "¿?.png"), "reports")
+
+            val params = mapCaptor()
+            verify(uploader).upload(any(), params.capture())
+            assertThat(params.value["public_id"] as String).startsWith("harmos/reports/archivo_")
+        }
+
+        @Test
         fun `uploads use the configured root folder`() {
             val scoped = CloudinaryService(cloudName, "k", "s", rootFolder = "harmos-prueba")
             val field = CloudinaryService::class.java.getDeclaredField("cloudinary\$delegate")
@@ -165,7 +204,7 @@ class CloudinaryServiceTest {
 
             val params = mapCaptor()
             verify(uploader, times(2)).upload(any(), params.capture())
-            assertThat(params.allValues[0]["folder"]).isEqualTo("harmos-prueba/announcements")
+            assertThat(params.allValues[0]["public_id"] as String).startsWith("harmos-prueba/announcements/")
             assertThat(params.allValues[1]["public_id"] as String).startsWith("harmos-prueba/reports/a_")
         }
 

@@ -142,7 +142,7 @@ class AuthFiltersIntegrationTest {
 
     @Test
     fun `token roles decide access to admin endpoints`() {
-        val body = """{"name":"Especialidad de test","data":null}"""
+        val body = """{"name":"Especialidad de test"}"""
         mockMvc.perform(post("/specialties").header("Authorization", "Bearer ${token()}").contentType(MediaType.APPLICATION_JSON).content(body))
             .andExpect(status().isForbidden)
         mockMvc.perform(post("/specialties").header("Authorization", "Bearer ${token(listOf("ADMINISTRATOR"))}").contentType(MediaType.APPLICATION_JSON).content(body))

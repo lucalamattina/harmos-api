@@ -8,7 +8,7 @@ import javax.persistence.criteria.Predicate
 
 private val COMBINING_MARKS = Regex("\\p{Mn}+")
 
-private fun String.withoutAccents() = Normalizer.normalize(this, Normalizer.Form.NFD).replace(COMBINING_MARKS, "")
+internal fun String.withoutAccents() = Normalizer.normalize(this, Normalizer.Form.NFD).replace(COMBINING_MARKS, "")
 
 /** Accented Latin letters (U+00C0 to U+017F) paired with their plain lowercase letter: á to a, Ñ to n. */
 private val PLAIN_LETTERS: Map<Char, Char> = ('\u00C0'..'\u017F').mapNotNull { letter ->

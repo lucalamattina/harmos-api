@@ -156,15 +156,15 @@ class ScheduleAndSpecialtyControllerTest {
         fun `create returns 201 and 400 when it already exists`() {
             `when`(specialtyService.createSpecialty(mAny())).thenReturn(kine).thenReturn(null)
 
-            mockMvc.perform(post("/specialties").contentType(MediaType.APPLICATION_JSON).content("""{"name":"Kinesiología","data":null}"""))
+            mockMvc.perform(post("/specialties").contentType(MediaType.APPLICATION_JSON).content("""{"name":"Kinesiología"}"""))
                 .andExpect(status().isCreated).andExpect(jsonPath("$.name").value("Kinesiología"))
-            mockMvc.perform(post("/specialties").contentType(MediaType.APPLICATION_JSON).content("""{"name":"Kinesiología","data":null}"""))
+            mockMvc.perform(post("/specialties").contentType(MediaType.APPLICATION_JSON).content("""{"name":"Kinesiología"}"""))
                 .andExpect(status().isBadRequest)
         }
 
         @Test
         fun `create returns 400 for an empty name`() {
-            mockMvc.perform(post("/specialties").contentType(MediaType.APPLICATION_JSON).content("""{"name":"","data":null}"""))
+            mockMvc.perform(post("/specialties").contentType(MediaType.APPLICATION_JSON).content("""{"name":""}"""))
                 .andExpect(status().isBadRequest).andExpect(jsonPath("$.errors.name").exists())
         }
 
@@ -183,7 +183,7 @@ class ScheduleAndSpecialtyControllerTest {
 
         @Test
         fun `update returns 200, 404, 409 and 500`() {
-            val json = """{"name":"Nuevo","data":null}"""
+            val json = """{"name":"Nuevo"}"""
             `when`(specialtyService.updateSpecialty(org.mockito.Mockito.anyLong(), mAny<EditSpecialtyRequest>()))
                 .thenReturn(kine)
                 .thenReturn(null)
