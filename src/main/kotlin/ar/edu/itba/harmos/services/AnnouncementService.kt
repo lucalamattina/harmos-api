@@ -106,7 +106,9 @@ class AnnouncementService(
         editRequest.title?.let { existingAnnouncement.title = it }
         editRequest.content?.let { existingAnnouncement.content = it }
         editRequest.specialties?.let { names ->
-            val specialties = names.mapNotNull { specialtyService.getSpecialtyByName(it) }.toMutableSet()
+            val specialties =
+                if (names.isEmpty()) specialtyService.getAllSpecialties()
+                else names.mapNotNull { specialtyService.getSpecialtyByName(it) }
             if (specialties.isNotEmpty()) {
                 existingAnnouncement.specialties.clear()
                 existingAnnouncement.specialties.addAll(specialties)

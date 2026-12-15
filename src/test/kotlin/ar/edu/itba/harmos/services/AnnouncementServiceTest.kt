@@ -190,6 +190,17 @@ class AnnouncementServiceTest {
     }
 
     @Test
+    fun `updateAnnouncement targets every specialty when the list is empty`() {
+        val existing = Fixtures.announcement(specialties = mutableSetOf(kine))
+        `when`(repo.findById(5L)).thenReturn(Optional.of(existing))
+        `when`(specialtyService.getAllSpecialties()).thenReturn(listOf(kine, fono))
+
+        val updated = service.updateAnnouncement(5L, EditAnnouncementRequest(null, null, emptyList()))
+
+        assertThat(updated.specialties).containsExactlyInAnyOrder(kine, fono)
+    }
+
+    @Test
     fun `updateAnnouncement ignores specialties when none exist`() {
         val existing = Fixtures.announcement(specialties = mutableSetOf(kine))
         `when`(repo.findById(5L)).thenReturn(Optional.of(existing))
