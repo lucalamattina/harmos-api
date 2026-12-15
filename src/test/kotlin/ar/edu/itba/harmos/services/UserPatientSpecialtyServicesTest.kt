@@ -30,6 +30,7 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.security.crypto.password.PasswordEncoder
 import java.util.Optional
 
@@ -57,7 +58,8 @@ class UserPatientSpecialtyServicesTest {
                 users, roles, encoder, specialtyService,
                 mock(PasswordResetTokenRepository::class.java), mock(EmailService::class.java),
                 mock(ReportRepository::class.java), mock(ScheduleRepository::class.java),
-                mock(PatientRepository::class.java), mock(NotificationRepository::class.java), "http://front"
+                mock(PatientRepository::class.java), mock(NotificationRepository::class.java),
+                mock(ApplicationEventPublisher::class.java), "http://front"
             )
             `when`(users.save(mAny<AppUser>())).thenAnswer { it.arguments[0] }
             `when`(encoder.encode(anyString())).thenAnswer { "enc(" + it.arguments[0] + ")" }
@@ -187,7 +189,10 @@ class UserPatientSpecialtyServicesTest {
         fun setUp() {
             patients = mock(PatientRepository::class.java)
             users = mock(AppUserRepository::class.java)
-            service = PatientService(patients, users, mock(ScheduleRepository::class.java))
+            service = PatientService(
+                patients, users, mock(ScheduleRepository::class.java),
+                mock(ReportRepository::class.java), mock(ApplicationEventPublisher::class.java)
+            )
             `when`(patients.save(mAny<Patient>())).thenAnswer { it.arguments[0] }
         }
 

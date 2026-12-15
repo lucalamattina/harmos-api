@@ -18,6 +18,7 @@ import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mock
 import org.mockito.Mockito.*
 import org.mockito.junit.jupiter.MockitoExtension
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.security.crypto.password.PasswordEncoder
 import java.time.LocalDateTime
 import java.util.*
@@ -35,6 +36,7 @@ class AppUserServiceTest {
     @Mock private lateinit var scheduleRepository: ScheduleRepository
     @Mock private lateinit var patientRepository: PatientRepository
     @Mock private lateinit var notificationRepository: NotificationRepository
+    @Mock private lateinit var eventPublisher: ApplicationEventPublisher
 
     private lateinit var service: AppUserService
 
@@ -51,6 +53,7 @@ class AppUserServiceTest {
             scheduleRepository,
             patientRepository,
             notificationRepository,
+            eventPublisher,
             "http://localhost:3000"
         )
     }

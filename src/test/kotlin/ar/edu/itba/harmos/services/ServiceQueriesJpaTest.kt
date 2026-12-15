@@ -26,6 +26,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest
 import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager
 import org.springframework.boot.test.mock.mockito.MockBean
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
@@ -68,7 +69,9 @@ class ServiceQueriesJpaTest {
     @BeforeEach
     fun setUp() {
         specialtyService = SpecialtyService(specialtyRepository, appUserRepository, announcementRepository, reportRepository)
-        patientService = PatientService(patientRepository, appUserRepository, scheduleRepository)
+        patientService = PatientService(
+            patientRepository, appUserRepository, scheduleRepository, reportRepository, mock(ApplicationEventPublisher::class.java)
+        )
         reportService = ReportService(
             reportRepository, patientService, specialtyService,
             mock(CloudinaryService::class.java), mock(NotificationService::class.java), mock(AsyncNotificationService::class.java)
@@ -76,7 +79,8 @@ class ServiceQueriesJpaTest {
         appUserService = AppUserService(
             appUserRepository, roleRepository, BCryptPasswordEncoder(), specialtyService,
             passwordResetTokenRepository, mock(EmailService::class.java),
-            reportRepository, scheduleRepository, patientRepository, notificationRepository, "http://front"
+            reportRepository, scheduleRepository, patientRepository, notificationRepository,
+            mock(ApplicationEventPublisher::class.java), "http://front"
         )
 
         kine = em.persist(Specialty("Kinesiología Test"))

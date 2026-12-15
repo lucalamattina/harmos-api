@@ -6,6 +6,7 @@ import ar.edu.itba.harmos.models.Patient
 import ar.edu.itba.harmos.models.PatientStatus
 import ar.edu.itba.harmos.persistence.AppUserRepository
 import ar.edu.itba.harmos.persistence.PatientRepository
+import ar.edu.itba.harmos.persistence.ReportRepository
 import ar.edu.itba.harmos.persistence.ScheduleRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.extension.ExtendWith
 import org.mockito.Mock
 import org.mockito.Mockito.*
 import org.mockito.junit.jupiter.MockitoExtension
+import org.springframework.context.ApplicationEventPublisher
 import java.util.*
 
 @ExtendWith(MockitoExtension::class)
@@ -23,12 +25,14 @@ class PatientServiceTest {
     @Mock private lateinit var patientRepository: PatientRepository
     @Mock private lateinit var appUserRepository: AppUserRepository
     @Mock private lateinit var scheduleRepository: ScheduleRepository
+    @Mock private lateinit var reportRepository: ReportRepository
+    @Mock private lateinit var eventPublisher: ApplicationEventPublisher
 
     private lateinit var service: PatientService
 
     @BeforeEach
     fun setUp() {
-        service = PatientService(patientRepository, appUserRepository, scheduleRepository)
+        service = PatientService(patientRepository, appUserRepository, scheduleRepository, reportRepository, eventPublisher)
     }
 
     private fun createPatient(id: Long = 1L, status: PatientStatus = PatientStatus.ACTIVE) =
