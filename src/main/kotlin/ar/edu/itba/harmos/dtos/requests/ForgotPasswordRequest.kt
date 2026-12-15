@@ -4,8 +4,8 @@ import javax.validation.constraints.Email
 import javax.validation.constraints.NotBlank
 
 data class ForgotPasswordRequest(
-    @field:NotBlank(message = "Email is required")
-    @field:Email(message = "Email must be a valid email address")
+    @field:NotBlank(message = "El email es obligatorio.")
+    @field:Email(message = "Ingresá un email válido.")
     val email: String = ""
 ) {
     fun isValid(): Boolean = getValidationError() == null

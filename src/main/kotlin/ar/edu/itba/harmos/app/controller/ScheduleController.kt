@@ -25,13 +25,13 @@ class ScheduleController(
                 val appUser =
                         appUserService.getAppUserById(createScheduleRequest.doctorUserId)
                                 ?: return ResponseEntity(
-                                        mapOf("error" to "Doctor not found"),
+                                        mapOf("error" to "No se encontró el terapeuta."),
                                         HttpStatus.NOT_FOUND
                                 )
                 val patient =
                         patientService.getPatientById(createScheduleRequest.patientId)
                                 ?: return ResponseEntity(
-                                        mapOf("error" to "Patient not found"),
+                                        mapOf("error" to "No se encontró el paciente."),
                                         HttpStatus.NOT_FOUND
                                 )
 

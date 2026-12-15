@@ -149,7 +149,7 @@ class PatientController(
             val updatedPatient = patientService.updatePatient(id, editRequest)
             ResponseEntity.ok(PatientResponse.singleFromModel(updatedPatient))
         } catch (ex: RuntimeException) {
-            ResponseEntity(mapOf("error" to "Patient not found"), HttpStatus.NOT_FOUND)
+            ResponseEntity(mapOf("error" to "No se encontró el paciente."), HttpStatus.NOT_FOUND)
         }
     }
 

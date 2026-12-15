@@ -7,35 +7,35 @@ import javax.validation.constraints.NotNull
 import javax.validation.constraints.Positive
 
 data class CreateScheduleRequest(
-    @field:NotNull(message = "Day of week is required")
+    @field:NotNull(message = "El día es obligatorio.")
     val dayOfWeek: DayOfWeek,
 
-    @field:NotNull(message = "Start hour is required")
-    @field:Min(0, message = "Start hour must be between 0 and 23")
-    @field:Max(23, message = "Start hour must be between 0 and 23")
+    @field:NotNull(message = "La hora de inicio es obligatoria.")
+    @field:Min(0, message = "La hora de inicio debe estar entre 0 y 23.")
+    @field:Max(23, message = "La hora de inicio debe estar entre 0 y 23.")
     val hourFrom: Int,
 
-    @field:NotNull(message = "Start minute is required")
-    @field:Min(0, message = "Start minute must be between 0 and 59")
-    @field:Max(59, message = "Start minute must be between 0 and 59")
+    @field:NotNull(message = "Los minutos de inicio son obligatorios.")
+    @field:Min(0, message = "Los minutos de inicio deben estar entre 0 y 59.")
+    @field:Max(59, message = "Los minutos de inicio deben estar entre 0 y 59.")
     val minuteFrom: Int,
 
-    @field:Min(0, message = "End hour must be between 0 and 23")
-    @field:Max(23, message = "End hour must be between 0 and 23")
+    @field:Min(0, message = "La hora de fin debe estar entre 0 y 23.")
+    @field:Max(23, message = "La hora de fin debe estar entre 0 y 23.")
     val hourTo: Int? = null,
 
-    @field:Min(0, message = "End minute must be between 0 and 59")
-    @field:Max(59, message = "End minute must be between 0 and 59")
+    @field:Min(0, message = "Los minutos de fin deben estar entre 0 y 59.")
+    @field:Max(59, message = "Los minutos de fin deben estar entre 0 y 59.")
     val minuteTo: Int? = null,
 
-    @field:Positive(message = "Duration must be a positive number of minutes")
+    @field:Positive(message = "La duración debe ser mayor a 0 minutos.")
     val durationMinutes: Int? = null,
 
-    @field:NotNull(message = "Doctor user ID is required")
-    @field:Positive(message = "Doctor user ID must be a positive number")
+    @field:NotNull(message = "Elegí un terapeuta.")
+    @field:Positive(message = "Elegí un terapeuta válido.")
     val doctorUserId: Long,
 
-    @field:NotNull(message = "Patient ID is required")
-    @field:Positive(message = "Patient ID must be a positive number")
+    @field:NotNull(message = "Elegí un paciente.")
+    @field:Positive(message = "Elegí un paciente válido.")
     val patientId: Long
 )

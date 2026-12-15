@@ -6,15 +6,15 @@ import javax.validation.constraints.Positive
 import javax.validation.constraints.Size
 
 data class CreateReportRequest(
-    @field:NotBlank(message = "Title is required")
-    @field:Size(max = 255, message = "Title must not exceed 255 characters")
+    @field:NotBlank(message = "El título es obligatorio.")
+    @field:Size(max = 255, message = "El título no puede exceder 255 caracteres.")
     val title: String,
 
-    @field:NotNull(message = "Patient ID is required")
-    @field:Positive(message = "Patient ID must be a positive number")
+    @field:NotNull(message = "Elegí un paciente.")
+    @field:Positive(message = "Elegí un paciente válido.")
     val patientId: Long,
 
-    @field:NotNull(message = "Specialty ID is required")
-    @field:Positive(message = "Specialty ID must be a positive number")
+    @field:NotNull(message = "Elegí una especialidad.")
+    @field:Positive(message = "Elegí una especialidad válida.")
     val specialtyId: Long
 )
