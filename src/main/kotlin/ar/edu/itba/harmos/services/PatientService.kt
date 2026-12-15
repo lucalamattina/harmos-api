@@ -8,6 +8,7 @@ import ar.edu.itba.harmos.models.PatientStatus
 import ar.edu.itba.harmos.models.Specialty
 import ar.edu.itba.harmos.persistence.AppUserRepository
 import ar.edu.itba.harmos.persistence.PatientRepository
+import ar.edu.itba.harmos.persistence.matchesFullName
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.domain.Specification
@@ -53,40 +54,12 @@ class PatientService(
             // Use distinct to avoid duplicates when joining with doctors
             criteriaQuery.distinct(true)
 
-            name?.let {
-                val nameParts = it.split(" ").filter { part -> part.isNotBlank() }.map { part -> part.lowercase() }
-                if (nameParts.isNotEmpty()) {
-                    val namePredicates = mutableListOf<Predicate>()
-                    for (part in nameParts) {
-                        namePredicates.add(
-                            criteriaBuilder.or(
-                                criteriaBuilder.like(criteriaBuilder.lower(root.get("firstName")), "%$part%"),
-                                criteriaBuilder.like(criteriaBuilder.lower(root.get("lastName")), "%$part%")
-                            )
-                        )
-                    }
-                    predicates.add(criteriaBuilder.and(*namePredicates.toTypedArray()))
-                }
-            }
+            name?.let { predicates.add(criteriaBuilder.matchesFullName(root, it)) }
 
             if (doctor != null || specialty != null || doctorId != null) {
                 val doctorsJoin: Join<Patient, AppUser> = root.join("doctors")
 
-                doctor?.let {
-                    val nameParts = it.split(" ").filter { part -> part.isNotBlank() }.map { part -> part.lowercase() }
-                    if (nameParts.isNotEmpty()) {
-                        val doctorNamePredicates = mutableListOf<Predicate>()
-                        for (part in nameParts) {
-                            doctorNamePredicates.add(
-                                criteriaBuilder.or(
-                                    criteriaBuilder.like(criteriaBuilder.lower(doctorsJoin.get("firstName")), "%$part%"),
-                                    criteriaBuilder.like(criteriaBuilder.lower(doctorsJoin.get("lastName")), "%$part%")
-                                )
-                            )
-                        }
-                        predicates.add(criteriaBuilder.and(*doctorNamePredicates.toTypedArray()))
-                    }
-                }
+                doctor?.let { predicates.add(criteriaBuilder.matchesFullName(doctorsJoin, it)) }
 
                 specialty?.let {
                     val specialtyJoin: Join<AppUser, Specialty> = doctorsJoin.join("specialty")

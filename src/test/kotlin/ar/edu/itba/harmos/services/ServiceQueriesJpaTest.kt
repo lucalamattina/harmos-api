@@ -174,6 +174,32 @@ class ServiceQueriesJpaTest {
     }
 
     @Test
+    fun `searches ignore accents in the term and in the stored text`() {
+        assertThat(patients(name = "maria lopez")).containsExactly(maria.id)
+        assertThat(patients(name = "MARIA LOPEZ")).containsExactly(maria.id)
+        assertThat(patients(name = "júan perez")).containsExactly(juan.id)
+        assertThat(patients(doctor = "gomez")).containsExactly(juan.id)
+        assertThat(users(name = "bruno diaz")).containsExactly("bruno@t.com")
+        assertThat(users(email = "brúno@")).containsExactly("bruno@t.com")
+        assertThat(reportService.getAllReportsPaginated(title = "evaluacion").content.map { it.id }).containsExactly(r1.id)
+    }
+
+    @Test
+    fun `searches ignore uppercase accents, enie, dieresis and decomposed accents in the term`() {
+        val others = listOf("Ángela" to "NÚÑEZ", "Lucía" to "Agüero", "Müller" to "Sosa").map { (first, last) ->
+            em.persist(Patient(first, last, "7", PatientStatus.ACTIVE, mutableListOf(), emptyList()))
+        }
+        em.flush()
+        fun search(name: String) =
+            patientService.getPatients(name, null, null, null, null, PageRequest.of(0, 50)).content.map { it.id }
+
+        assertThat(search("angela nunez")).containsExactly(others[0].id)
+        assertThat(search("ángela núñez")).containsExactly(others[0].id)
+        assertThat(search("aguero luci\u0301a")).containsExactly(others[1].id)
+        assertThat(search("muller")).containsExactly(others[2].id)
+    }
+
+    @Test
     fun `findUsersBySpecialties returns users with those specialties`() {
         val emails = appUserService.findUsersBySpecialties(listOf(fono), 0, 10).map { it.email }
         assertThat(emails).containsExactly("bruno@t.com")

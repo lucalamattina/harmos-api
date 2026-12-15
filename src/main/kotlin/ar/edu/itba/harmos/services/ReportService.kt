@@ -8,6 +8,7 @@ import ar.edu.itba.harmos.models.Notification
 import ar.edu.itba.harmos.models.Patient
 import ar.edu.itba.harmos.models.Report
 import ar.edu.itba.harmos.persistence.ReportRepository
+import ar.edu.itba.harmos.persistence.containsText
 import org.slf4j.LoggerFactory
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.PageRequest
@@ -44,7 +45,7 @@ class ReportService(
     private val allowedSortDirections = setOf("asc", "desc")
 
     private fun byTitle(title: String?) = Specification<Report> { root, _, cb ->
-        if (title != null) cb.like(cb.lower(root.get("title")), "%${title.lowercase()}%") else null
+        if (title != null) cb.containsText(root.get("title"), title) else null
     }
 
     private fun byPatientId(patientId: Long?) = Specification<Report> { root, _, cb ->
