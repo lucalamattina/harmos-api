@@ -17,6 +17,7 @@ import ar.edu.itba.harmos.persistence.ScheduleRepository
 import ar.edu.itba.harmos.persistence.containsText
 import ar.edu.itba.harmos.persistence.matchesFullName
 import ar.edu.itba.harmos.persistence.PasswordResetTokenRepository
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 import org.springframework.data.domain.PageRequest
@@ -43,6 +44,7 @@ class AppUserService(
     private val scheduleRepository: ScheduleRepository,
     private val patientRepository: PatientRepository,
     private val notificationRepository: NotificationRepository,
+    private val eventPublisher: ApplicationEventPublisher,
     @Value("\${app.frontend.url}") private val frontendUrl: String
 ) {
     private val logger = LoggerFactory.getLogger(AppUserService::class.java)
@@ -145,11 +147,13 @@ class AppUserService(
         val user = appUserRepository.findById(id).orElse(null) ?: return false
         if (reportRepository.existsByDoctorId(id)) throw UserHasReportsException()
 
+        val fileUrls = user.announcements.flatMap { it.images + it.files }
         scheduleRepository.deleteByDoctorId(id)
         patientRepository.removeDoctorFromAllPatients(id)
         notificationRepository.deleteByUserId(id)
         passwordResetTokenRepository.deleteByUserId(id)
         appUserRepository.delete(user)
+        eventPublisher.publishEvent(StoredFilesOrphaned(fileUrls))
         return true
     }
 

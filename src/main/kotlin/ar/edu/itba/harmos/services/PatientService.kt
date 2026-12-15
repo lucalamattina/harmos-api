@@ -8,8 +8,10 @@ import ar.edu.itba.harmos.models.PatientStatus
 import ar.edu.itba.harmos.models.Specialty
 import ar.edu.itba.harmos.persistence.AppUserRepository
 import ar.edu.itba.harmos.persistence.PatientRepository
+import ar.edu.itba.harmos.persistence.ReportRepository
 import ar.edu.itba.harmos.persistence.ScheduleRepository
 import ar.edu.itba.harmos.persistence.matchesFullName
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
 import org.springframework.data.jpa.domain.Specification
@@ -22,7 +24,9 @@ import javax.persistence.criteria.Predicate
 class PatientService(
     private val patientRepository: PatientRepository,
     private val appUserRepository: AppUserRepository,
-    private val scheduleRepository: ScheduleRepository
+    private val scheduleRepository: ScheduleRepository,
+    private val reportRepository: ReportRepository,
+    private val eventPublisher: ApplicationEventPublisher
 ) {
 
     @Transactional
@@ -90,8 +94,10 @@ class PatientService(
     @Transactional
     fun deletePatientById(id: Long): Boolean {
         val patient = patientRepository.findById(id).orElse(null) ?: return false
+        val fileUrls = reportRepository.findByPatientId(id).map { it.fileUrl }
         scheduleRepository.deleteByPatientId(id)
         patientRepository.delete(patient)
+        eventPublisher.publishEvent(StoredFilesOrphaned(fileUrls))
         return true
     }
 

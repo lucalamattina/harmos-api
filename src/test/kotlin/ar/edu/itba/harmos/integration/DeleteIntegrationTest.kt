@@ -3,6 +3,7 @@ package ar.edu.itba.harmos.integration
 import ar.edu.itba.harmos.common.constants.SecurityConstants
 import ar.edu.itba.harmos.models.Announcement
 import ar.edu.itba.harmos.models.AppUser
+import ar.edu.itba.harmos.models.Comment
 import ar.edu.itba.harmos.models.Notification
 import ar.edu.itba.harmos.models.PasswordResetToken
 import ar.edu.itba.harmos.models.Patient
@@ -20,15 +21,22 @@ import ar.edu.itba.harmos.persistence.ReportRepository
 import ar.edu.itba.harmos.persistence.RoleRepository
 import ar.edu.itba.harmos.persistence.ScheduleRepository
 import ar.edu.itba.harmos.persistence.SpecialtyRepository
+import ar.edu.itba.harmos.services.CloudinaryService
 import io.jsonwebtoken.Jwts
 import io.jsonwebtoken.SignatureAlgorithm
 import io.jsonwebtoken.security.Keys
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
+import org.mockito.ArgumentMatchers.anyString
+import org.mockito.Mockito.after
+import org.mockito.Mockito.never
+import org.mockito.Mockito.timeout
+import org.mockito.Mockito.verify
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.mock.mockito.MockBean
 import org.springframework.test.annotation.DirtiesContext
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.ResultActions
@@ -40,13 +48,16 @@ import java.time.DayOfWeek
 import java.time.LocalDateTime
 import java.util.Date
 import java.util.UUID
+import javax.persistence.EntityManager
 
 // Not @Transactional: each request has to commit so partial writes are visible.
 @SpringBootTest
 @AutoConfigureMockMvc
 @DirtiesContext
 class DeleteIntegrationTest {
+    @MockBean private lateinit var cloudinaryService: CloudinaryService
     @Autowired private lateinit var mockMvc: MockMvc
+    @Autowired private lateinit var entityManager: EntityManager
     @Autowired private lateinit var transactionTemplate: TransactionTemplate
     @Autowired private lateinit var announcementRepository: AnnouncementRepository
     @Autowired private lateinit var appUserRepository: AppUserRepository
@@ -93,13 +104,16 @@ class DeleteIntegrationTest {
     private fun schedule(doctor: AppUser, patient: Patient) =
         scheduleRepository.save(Schedule(DayOfWeek.MONDAY, 9, 0, 10, 0, doctor, patient))
 
-    private fun report(doctor: AppUser, patient: Patient) =
-        reportRepository.save(Report("Evolución", patient, doctor, specialty, "url"))
+    private fun report(doctor: AppUser, patient: Patient, fileUrl: String = "url") =
+        reportRepository.save(Report("Evolución", patient, doctor, specialty, fileUrl))
 
     private fun notification(user: AppUser) = notificationRepository.save(Notification("Nuevo informe", user = user))
 
     private fun announcement(author: AppUser) = announcementRepository.save(
-        Announcement("Title", "Content", LocalDateTime.now(), mutableSetOf(specialty), author)
+        Announcement(
+            "Title", "Content", LocalDateTime.now(), mutableSetOf(specialty), author,
+            mutableListOf("image-of-${author.id}"), mutableListOf("file-of-${author.id}")
+        )
     )
 
     private fun doctorIdsOf(patient: Patient) = transactionTemplate.execute {
@@ -184,5 +198,51 @@ class DeleteIntegrationTest {
             assertThat(appUserRepository.findById(doctor.id).get().specialty).isEqualTo(specialty)
             assertThat(announcementRepository.findById(announcement.id).get().specialties).containsExactly(specialty)
         }
+    }
+
+    @Test
+    fun `deleting a patient deletes the files of its reports`() {
+        report(doctor, patient, "first-report")
+        report(otherDoctor, patient, "second-report")
+        report(otherDoctor, otherPatient, "other-patient-report")
+
+        deleteAsAdmin("/patients/${patient.id}").andExpect(status().isNoContent)
+
+        verify(cloudinaryService, timeout(2000)).deleteByUrl("first-report")
+        verify(cloudinaryService, timeout(2000)).deleteByUrl("second-report")
+        verify(cloudinaryService, never()).deleteByUrl("other-patient-report")
+    }
+
+    @Test
+    fun `deleting a user deletes the images and files of their announcements`() {
+        announcement(doctor)
+        announcement(otherDoctor)
+
+        deleteAsAdmin("/users/${doctor.id}").andExpect(status().isNoContent)
+
+        verify(cloudinaryService, timeout(2000)).deleteByUrl("image-of-${doctor.id}")
+        verify(cloudinaryService, timeout(2000)).deleteByUrl("file-of-${doctor.id}")
+        verify(cloudinaryService, never()).deleteByUrl("image-of-${otherDoctor.id}")
+    }
+
+    @Test
+    fun `files are kept when the delete is rolled back`() {
+        val report = report(doctor, patient)
+        transactionTemplate.execute {
+            entityManager.persist(
+                Comment(
+                    createdBy = entityManager.getReference(AppUser::class.java, doctor.id),
+                    report = entityManager.getReference(Report::class.java, report.id),
+                    date = LocalDateTime.now(),
+                    message = "Blocks the delete"
+                )
+            )
+        }
+
+        deleteAsAdmin("/patients/${patient.id}").andExpect(status().isInternalServerError)
+
+        assertThat(reportRepository.existsById(report.id)).isTrue
+        assertThat(scheduleRepository.existsById(doctorSchedule.id)).isTrue
+        verify(cloudinaryService, after(500).never()).deleteByUrl(anyString())
     }
 }
