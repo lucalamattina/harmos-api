@@ -1,5 +1,6 @@
 package ar.edu.itba.harmos.services
 
+import ar.edu.itba.harmos.persistence.withoutAccents
 import com.cloudinary.Cloudinary
 import com.cloudinary.utils.ObjectUtils
 import org.slf4j.LoggerFactory
@@ -47,7 +48,7 @@ class CloudinaryService(
         
         try {
             val uploadParams = ObjectUtils.asMap(
-                "folder", "$rootFolder/$folder",
+                "public_id", publicId(file, folder),
                 "resource_type", "image",
                 "type", AUTHENTICATED,
                 "filename_override", file.originalFilename,
@@ -74,12 +75,9 @@ class CloudinaryService(
         try {
             val originalFilename = file.originalFilename ?: "unknown"
             val fileExtension = originalFilename.substringAfterLast(".", "").lowercase()
-            val baseFilename = originalFilename.substringBeforeLast(".")
-            val sanitizedBasename = baseFilename.replace(Regex("[^a-zA-Z0-9._-]"), "")
-            val timestamp = System.currentTimeMillis()
-            
+
             val uploadParams = ObjectUtils.asMap(
-                "public_id", "$rootFolder/$folder/${sanitizedBasename}_$timestamp.$fileExtension",
+                "public_id", "${publicId(file, folder)}.$fileExtension",
                 "resource_type", "raw",
                 "format", fileExtension,
                 "overwrite", false,
@@ -96,6 +94,14 @@ class CloudinaryService(
         }
     }
     
+    private fun publicId(file: MultipartFile, folder: String): String {
+        val name = file.originalFilename.orEmpty().substringBeforeLast(".")
+            .withoutAccents()
+            .replace(Regex("[^a-zA-Z0-9._-]"), "")
+            .ifEmpty { "archivo" }
+        return "$rootFolder/$folder/${name}_${System.currentTimeMillis()}"
+    }
+
     fun uploadFiles(files: List<MultipartFile>, folder: String, type: String = "document"): List<String> {
         return files.map { file ->
             when (type) {
