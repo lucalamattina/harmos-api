@@ -2,13 +2,18 @@ package ar.edu.itba.harmos.services
 
 import ar.edu.itba.harmos.dtos.requests.CreateAppUserRequest
 import ar.edu.itba.harmos.dtos.requests.EditAppUserRequest
+import ar.edu.itba.harmos.exceptions.UserHasReportsException
 import ar.edu.itba.harmos.models.AppUser
 import ar.edu.itba.harmos.models.AppUserRole
 import ar.edu.itba.harmos.models.Role
 import ar.edu.itba.harmos.models.Specialty
 import ar.edu.itba.harmos.models.PasswordResetToken
 import ar.edu.itba.harmos.persistence.AppUserRepository
+import ar.edu.itba.harmos.persistence.NotificationRepository
+import ar.edu.itba.harmos.persistence.PatientRepository
+import ar.edu.itba.harmos.persistence.ReportRepository
 import ar.edu.itba.harmos.persistence.RoleRepository
+import ar.edu.itba.harmos.persistence.ScheduleRepository
 import ar.edu.itba.harmos.persistence.containsText
 import ar.edu.itba.harmos.persistence.matchesFullName
 import ar.edu.itba.harmos.persistence.PasswordResetTokenRepository
@@ -34,6 +39,10 @@ class AppUserService(
     private val specialtyService: SpecialtyService,
     private val passwordResetTokenRepository: PasswordResetTokenRepository,
     private val emailService: EmailService,
+    private val reportRepository: ReportRepository,
+    private val scheduleRepository: ScheduleRepository,
+    private val patientRepository: PatientRepository,
+    private val notificationRepository: NotificationRepository,
     @Value("\${app.frontend.url}") private val frontendUrl: String
 ) {
     private val logger = LoggerFactory.getLogger(AppUserService::class.java)
@@ -131,14 +140,17 @@ class AppUserService(
         return appUserRepository.findAll(spec, pageable)
     }
 
+    @Transactional
     fun deleteUserById(id: Long): Boolean {
-        val user = appUserRepository.findById(id)
-        return if (user.isPresent) {
-            appUserRepository.delete(user.get())
-            true
-        } else {
-            false
-        }
+        val user = appUserRepository.findById(id).orElse(null) ?: return false
+        if (reportRepository.existsByDoctorId(id)) throw UserHasReportsException()
+
+        scheduleRepository.deleteByDoctorId(id)
+        patientRepository.removeDoctorFromAllPatients(id)
+        notificationRepository.deleteByUserId(id)
+        passwordResetTokenRepository.deleteByUserId(id)
+        appUserRepository.delete(user)
+        return true
     }
 
     fun addSpecialtyToUser(userId: Long, specialtyId: Long): Boolean {

@@ -8,6 +8,7 @@ import ar.edu.itba.harmos.models.PatientStatus
 import ar.edu.itba.harmos.models.Specialty
 import ar.edu.itba.harmos.persistence.AppUserRepository
 import ar.edu.itba.harmos.persistence.PatientRepository
+import ar.edu.itba.harmos.persistence.ScheduleRepository
 import ar.edu.itba.harmos.persistence.matchesFullName
 import org.springframework.data.domain.Page
 import org.springframework.data.domain.Pageable
@@ -20,7 +21,8 @@ import javax.persistence.criteria.Predicate
 @Service
 class PatientService(
     private val patientRepository: PatientRepository,
-    private val appUserRepository: AppUserRepository
+    private val appUserRepository: AppUserRepository,
+    private val scheduleRepository: ScheduleRepository
 ) {
 
     @Transactional
@@ -85,14 +87,12 @@ class PatientService(
         return patientRepository.findById(id).orElse(null)
     }
 
+    @Transactional
     fun deletePatientById(id: Long): Boolean {
-        val patient = patientRepository.findById(id)
-        return if (patient.isPresent) {
-            patientRepository.delete(patient.get())
-            true
-        } else {
-            false
-        }
+        val patient = patientRepository.findById(id).orElse(null) ?: return false
+        scheduleRepository.deleteByPatientId(id)
+        patientRepository.delete(patient)
+        return true
     }
 
     @Transactional

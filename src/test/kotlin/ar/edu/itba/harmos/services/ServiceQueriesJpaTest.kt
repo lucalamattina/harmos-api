@@ -10,12 +10,15 @@ import ar.edu.itba.harmos.models.Role
 import ar.edu.itba.harmos.models.Specialty
 import ar.edu.itba.harmos.persistence.AnnouncementRepository
 import ar.edu.itba.harmos.persistence.AppUserRepository
+import ar.edu.itba.harmos.persistence.NotificationRepository
 import ar.edu.itba.harmos.persistence.PasswordResetTokenRepository
 import ar.edu.itba.harmos.persistence.PatientRepository
 import ar.edu.itba.harmos.persistence.ReportRepository
 import ar.edu.itba.harmos.persistence.RoleRepository
+import ar.edu.itba.harmos.persistence.ScheduleRepository
 import ar.edu.itba.harmos.persistence.SpecialtyRepository
 import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.mock
@@ -23,6 +26,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest
 import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager
 import org.springframework.boot.test.mock.mockito.MockBean
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
 import org.springframework.mail.javamail.JavaMailSender
@@ -41,6 +45,8 @@ class ServiceQueriesJpaTest {
     @Autowired private lateinit var announcementRepository: AnnouncementRepository
     @Autowired private lateinit var roleRepository: RoleRepository
     @Autowired private lateinit var passwordResetTokenRepository: PasswordResetTokenRepository
+    @Autowired private lateinit var scheduleRepository: ScheduleRepository
+    @Autowired private lateinit var notificationRepository: NotificationRepository
 
     private lateinit var reportService: ReportService
     private lateinit var patientService: PatientService
@@ -61,15 +67,16 @@ class ServiceQueriesJpaTest {
 
     @BeforeEach
     fun setUp() {
-        specialtyService = SpecialtyService(specialtyRepository, appUserRepository, announcementRepository)
-        patientService = PatientService(patientRepository, appUserRepository)
+        specialtyService = SpecialtyService(specialtyRepository, appUserRepository, announcementRepository, reportRepository)
+        patientService = PatientService(patientRepository, appUserRepository, scheduleRepository)
         reportService = ReportService(
             reportRepository, patientService, specialtyService,
             mock(CloudinaryService::class.java), mock(NotificationService::class.java), mock(AsyncNotificationService::class.java)
         )
         appUserService = AppUserService(
             appUserRepository, roleRepository, BCryptPasswordEncoder(), specialtyService,
-            passwordResetTokenRepository, mock(EmailService::class.java), "http://front"
+            passwordResetTokenRepository, mock(EmailService::class.java),
+            reportRepository, scheduleRepository, patientRepository, notificationRepository, "http://front"
         )
 
         kine = em.persist(Specialty("Kinesiología Test"))
@@ -255,11 +262,14 @@ class ServiceQueriesJpaTest {
     }
 
     @Test
-    fun `deleting a specialty with reports fails on referential integrity`() {
-        org.assertj.core.api.Assertions.assertThatThrownBy {
-            specialtyService.deletePatientById(kine.id)
-            em.flush()
-        }.isInstanceOf(javax.persistence.PersistenceException::class.java)
+    fun `deleting a specialty with reports is rejected before changing anything`() {
+        assertThatThrownBy { specialtyService.deletePatientById(kine.id) }
+            .isInstanceOf(DataIntegrityViolationException::class.java)
+        em.flush()
+        em.clear()
+
+        assertThat(specialtyRepository.findById(kine.id)).isPresent
+        assertThat(appUserRepository.findById(ana.id).get().specialty!!.id).isEqualTo(kine.id)
     }
 
     @Test

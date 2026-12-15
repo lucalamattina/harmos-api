@@ -3,8 +3,12 @@ package ar.edu.itba.harmos.services
 import ar.edu.itba.harmos.models.AppUser
 import ar.edu.itba.harmos.models.PasswordResetToken
 import ar.edu.itba.harmos.persistence.AppUserRepository
+import ar.edu.itba.harmos.persistence.NotificationRepository
 import ar.edu.itba.harmos.persistence.PasswordResetTokenRepository
+import ar.edu.itba.harmos.persistence.PatientRepository
+import ar.edu.itba.harmos.persistence.ReportRepository
 import ar.edu.itba.harmos.persistence.RoleRepository
+import ar.edu.itba.harmos.persistence.ScheduleRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -27,6 +31,10 @@ class AppUserServiceTest {
     @Mock private lateinit var specialtyService: SpecialtyService
     @Mock private lateinit var passwordResetTokenRepository: PasswordResetTokenRepository
     @Mock private lateinit var emailService: EmailService
+    @Mock private lateinit var reportRepository: ReportRepository
+    @Mock private lateinit var scheduleRepository: ScheduleRepository
+    @Mock private lateinit var patientRepository: PatientRepository
+    @Mock private lateinit var notificationRepository: NotificationRepository
 
     private lateinit var service: AppUserService
 
@@ -39,6 +47,10 @@ class AppUserServiceTest {
             specialtyService,
             passwordResetTokenRepository,
             emailService,
+            reportRepository,
+            scheduleRepository,
+            patientRepository,
+            notificationRepository,
             "http://localhost:3000"
         )
     }

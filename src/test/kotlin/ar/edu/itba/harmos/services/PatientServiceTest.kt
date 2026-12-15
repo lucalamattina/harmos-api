@@ -6,6 +6,7 @@ import ar.edu.itba.harmos.models.Patient
 import ar.edu.itba.harmos.models.PatientStatus
 import ar.edu.itba.harmos.persistence.AppUserRepository
 import ar.edu.itba.harmos.persistence.PatientRepository
+import ar.edu.itba.harmos.persistence.ScheduleRepository
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -21,12 +22,13 @@ class PatientServiceTest {
 
     @Mock private lateinit var patientRepository: PatientRepository
     @Mock private lateinit var appUserRepository: AppUserRepository
+    @Mock private lateinit var scheduleRepository: ScheduleRepository
 
     private lateinit var service: PatientService
 
     @BeforeEach
     fun setUp() {
-        service = PatientService(patientRepository, appUserRepository)
+        service = PatientService(patientRepository, appUserRepository, scheduleRepository)
     }
 
     private fun createPatient(id: Long = 1L, status: PatientStatus = PatientStatus.ACTIVE) =

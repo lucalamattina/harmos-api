@@ -206,7 +206,7 @@ class ScheduleAndSpecialtyControllerTest {
             mockMvc.perform(delete("/specialties/2")).andExpect(status().isNotFound)
             mockMvc.perform(delete("/specialties/3"))
                 .andExpect(status().isConflict)
-                .andExpect(jsonPath("$.error").value("Cannot delete specialty because it is still in use."))
+                .andExpect(jsonPath("$.error").value("No se puede eliminar esta especialidad porque tiene informes."))
         }
     }
 }
