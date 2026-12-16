@@ -47,7 +47,7 @@ class PatientController(
         }
         val isAdmin = appUser.roles.any { it.role == AppUserRole.ADMINISTRATOR.roleName }
         if (!isAdmin) {
-            return ResponseEntity(mapOf("error" to "Forbidden: only administrators can create patients"), HttpStatus.FORBIDDEN)
+            return ResponseEntity(mapOf("error" to "Solo un administrador puede crear pacientes"), HttpStatus.FORBIDDEN)
         }
         val patient = patientService.createPatient(createPatientRequest)
         return ResponseEntity(PatientResponse.singleFromModel(patient), HttpStatus.CREATED)
@@ -72,7 +72,7 @@ class PatientController(
         }
         val isAdmin = appUser.roles.any { it.role == AppUserRole.ADMINISTRATOR.roleName }
         if (!isAdmin) {
-            return ResponseEntity(mapOf("error" to "Forbidden: only administrators can delete patients"), HttpStatus.FORBIDDEN)
+            return ResponseEntity(mapOf("error" to "Solo un administrador puede eliminar pacientes"), HttpStatus.FORBIDDEN)
         }
         return if (patientService.deletePatientById(id)) {
             ResponseEntity(HttpStatus.NO_CONTENT)
@@ -143,7 +143,7 @@ class PatientController(
         }
         val isAdmin = appUser.roles.any { it.role == AppUserRole.ADMINISTRATOR.roleName }
         if (!isAdmin) {
-            return ResponseEntity(mapOf("error" to "Forbidden: only administrators can edit patients"), HttpStatus.FORBIDDEN)
+            return ResponseEntity(mapOf("error" to "Solo un administrador puede editar pacientes"), HttpStatus.FORBIDDEN)
         }
         return try {
             val updatedPatient = patientService.updatePatient(id, editRequest)
@@ -177,7 +177,7 @@ class PatientController(
             ResponseEntity.ok(response)
         } catch (e: Exception) {
             ResponseEntity(
-                mapOf("error" to "Error al obtener reportes del paciente: ${e.message}"),
+                mapOf("error" to "Error al obtener informes del paciente: ${e.message}"),
                 HttpStatus.INTERNAL_SERVER_ERROR
             )
         }

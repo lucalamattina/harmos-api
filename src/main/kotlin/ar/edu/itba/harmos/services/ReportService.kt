@@ -141,7 +141,7 @@ class ReportService(
                 val creatorName = "${doctor.firstName} ${doctor.lastName}"
                 val notifications = recipients.map { recipient ->
                     Notification(
-                        message = "Se ha creado un nuevo reporte por $creatorName para tu paciente ${savedReport.patient.firstName} ${savedReport.patient.lastName}: ${savedReport.title}",
+                        message = "Se ha creado un nuevo informe por $creatorName para tu paciente ${savedReport.patient.firstName} ${savedReport.patient.lastName}: ${savedReport.title}",
                         user = recipient,
                         reportId = savedReport.id
                     )
@@ -215,8 +215,8 @@ class ReportService(
 
                 newFileUrl = uploadedFileUrl
             } catch (e: Exception) {
-                logger.error("Error actualizando archivo del reporte", e)
-                throw RuntimeException("Error al actualizar el archivo del reporte: ${e.message}")
+                logger.error("Error actualizando archivo del informe", e)
+                throw RuntimeException("Error al actualizar el archivo del informe: ${e.message}")
             }
         }
 
@@ -237,7 +237,7 @@ class ReportService(
             try {
                 val editorName = "${doctor.firstName} ${doctor.lastName}"
                 val notification = Notification(
-                    message = "Se ha modificado por $editorName tu reporte del paciente ${savedReport.patient.firstName} ${savedReport.patient.lastName}: ${savedReport.title}",
+                    message = "Se ha modificado por $editorName tu informe del paciente ${savedReport.patient.firstName} ${savedReport.patient.lastName}: ${savedReport.title}",
                     user = savedReport.doctor,
                     reportId = savedReport.id
                 )
@@ -270,7 +270,7 @@ class ReportService(
             reportRepository.deleteById(id)
             true
         } catch (e: Exception) {
-            logger.error("Error eliminando reporte {}", id, e)
+            logger.error("Error eliminando informe {}", id, e)
             false
         }
     }

@@ -62,7 +62,7 @@ class PatientControllerCreateTest {
         assertThat(response.statusCode).isEqualTo(HttpStatus.FORBIDDEN)
         @Suppress("UNCHECKED_CAST")
         assertThat((response.body as Map<String, Any>)["error"])
-            .isEqualTo("Forbidden: only administrators can create patients")
+            .isEqualTo("Solo un administrador puede crear pacientes")
     }
 
     @Test

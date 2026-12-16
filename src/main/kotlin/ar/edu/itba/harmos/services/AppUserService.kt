@@ -227,19 +227,16 @@ class AppUserService(
     @Transactional
     fun updateUser(id: Long, editAppUserRequest: EditAppUserRequest): AppUser? {
         val user = appUserRepository.findById(id).orElse(null) ?: return null
+        val specialtyName = editAppUserRequest.specialty?.trim()
+        val newSpecialty = if (specialtyName.isNullOrEmpty()) null
+            else specialtyService.getSpecialtyByName(specialtyName) ?: return null
 
         editAppUserRequest.firstName?.let { user.firstName = it.trim() }
         editAppUserRequest.lastName?.let { user.lastName = it.trim() }
         editAppUserRequest.phone?.let { user.phone = it.trim() }
 
         // An empty string clears the specialty.
-        editAppUserRequest.specialty?.let { specialtyName ->
-            user.specialty = if (specialtyName.isBlank()) {
-                null
-            } else {
-                specialtyService.getSpecialtyByName(specialtyName.trim()) ?: return null
-            }
-        }
+        if (specialtyName != null) user.specialty = newSpecialty
 
         editAppUserRequest.roles?.let { roleNames ->
             val resolvedRoles = roleNames.mapNotNull { roleName ->

@@ -30,7 +30,7 @@ class SpecialtyController(
         val specialty = specialtyService.createSpecialty(createSpecialtyRequest)
         return if (specialty != null) {
             ResponseEntity(SpecialtyResponse.singleFromModel(specialty), HttpStatus.CREATED)
-        } else ResponseEntity(HttpStatus.BAD_REQUEST)
+        } else ResponseEntity(mapOf("error" to SpecialtyService.DUPLICATE_NAME_MESSAGE), HttpStatus.BAD_REQUEST)
     }
 
     @GetMapping("/{id}")

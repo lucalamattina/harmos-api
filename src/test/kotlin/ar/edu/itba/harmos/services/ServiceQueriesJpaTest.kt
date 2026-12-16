@@ -262,13 +262,13 @@ class ServiceQueriesJpaTest {
     }
 
     @Test
-    fun `updateUser with an unknown specialty still persists the name`() {
+    fun `updateUser with an unknown specialty changes nothing`() {
         val result = appUserService.updateUser(ana.id, EditAppUserRequest("Anita", null, null, specialty = "No existe"))
         assertThat(result).isNull()
 
         em.flush()
         em.clear()
-        assertThat(appUserRepository.findById(ana.id).get().firstName).isEqualTo("Anita")
+        assertThat(appUserRepository.findById(ana.id).get().firstName).isEqualTo("Ana")
     }
 
     @Test

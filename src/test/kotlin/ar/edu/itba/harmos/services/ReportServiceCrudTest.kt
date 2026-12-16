@@ -116,7 +116,7 @@ class ReportServiceCrudTest {
             val sent = notifications.value
             assertThat(sent.map { it.user }).containsExactly(colleague)
             assertThat(sent.single().reportId).isEqualTo(77L)
-            assertThat(sent.single().message).contains("Juan Pérez").contains("Evolución")
+            assertThat(sent.single().message).contains("nuevo informe").contains("Juan Pérez").contains("Evolución")
             verify(asyncNotificationService).sendReportCreatedEmailAsync(mAny(), anyList(), mAny())
         }
 
@@ -211,7 +211,7 @@ class ReportServiceCrudTest {
             val n = captor<Notification>()
             verify(notificationService).create(n.captureK())
             assertThat(n.value.user).isEqualTo(author)
-            assertThat(n.value.message).contains("Editado")
+            assertThat(n.value.message).contains("tu informe").contains("Editado")
             verify(asyncNotificationService).sendReportModifiedEmailAsync(mAny(), mAny())
         }
 

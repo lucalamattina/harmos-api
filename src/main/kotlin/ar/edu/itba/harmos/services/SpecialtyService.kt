@@ -77,12 +77,15 @@ class SpecialtyService(
         if (newName != currentSpecialty.name) {
             val existingSpecialty = specialtyRepository.findByName(newName)
             if (existingSpecialty != null) {
-                throw IllegalArgumentException("Specialty with name '$newName' already exists")
+                throw IllegalArgumentException(DUPLICATE_NAME_MESSAGE)
             }
         }
         
         val updatedSpecialty = Specialty(newName, id = currentSpecialty.id)
         return specialtyRepository.save(updatedSpecialty)
     }
-    
+
+    companion object {
+        const val DUPLICATE_NAME_MESSAGE = "Ya existe una especialidad con ese nombre."
+    }
 }

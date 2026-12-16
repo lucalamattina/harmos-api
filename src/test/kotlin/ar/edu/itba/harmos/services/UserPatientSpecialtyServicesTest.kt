@@ -306,7 +306,7 @@ class UserPatientSpecialtyServicesTest {
 
             assertThatThrownBy { service.updateSpecialty(1L, EditSpecialtyRequest("Fono")) }
                 .isInstanceOf(IllegalArgumentException::class.java)
-                .hasMessageContaining("already exists")
+                .hasMessage("Ya existe una especialidad con ese nombre.")
         }
     }
 }

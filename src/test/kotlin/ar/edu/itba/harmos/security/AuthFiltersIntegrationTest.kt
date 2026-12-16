@@ -9,8 +9,8 @@ import io.jsonwebtoken.Jwts
 import io.jsonwebtoken.SignatureAlgorithm
 import io.jsonwebtoken.security.Keys
 import org.assertj.core.api.Assertions.assertThat
-import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.hamcrest.Matchers.containsString
+import org.hamcrest.Matchers.equalTo
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -90,7 +90,7 @@ class AuthFiltersIntegrationTest {
     fun `login with a wrong password returns 401 as JSON`() {
         login("""{"email":"$email","password":"incorrecta"}""")
             .andExpect(status().isUnauthorized)
-            .andExpect(jsonPath("$.error", containsString("Authentication failed")))
+            .andExpect(jsonPath("$.error", equalTo("Usuario o contraseña incorrecta")))
     }
 
     @Test
@@ -99,11 +99,30 @@ class AuthFiltersIntegrationTest {
     }
 
     @Test
-    fun `login with blank fields or invalid JSON propagates the exception`() {
-        assertThatThrownBy { login("""{"email":"","password":""}""") }
-            .hasRootCauseMessage("Email and password are required")
-        assertThatThrownBy { login("no es json") }
-            .hasMessageContaining("Invalid request format")
+    fun `login with blank fields returns 401 and asks for both fields`() {
+        for (body in listOf("""{"email":"","password":""}""", """{"email":"$email","password":" "}""", "{}")) {
+            login(body)
+                .andExpect(status().isUnauthorized)
+                .andExpect(jsonPath("$.error").value("Completá el email y la contraseña."))
+        }
+    }
+
+    @Test
+    fun `login with a malformed body returns 401 and says it is not valid`() {
+        for (body in listOf("no es json", "")) {
+            login(body)
+                .andExpect(status().isUnauthorized)
+                .andExpect(jsonPath("$.error").value("El pedido de inicio de sesión no es válido."))
+        }
+    }
+
+    @Test
+    fun `login that fails unexpectedly does not expose the cause`() {
+        for (body in listOf("null", """{"email":null,"password":"x"}""")) {
+            login(body)
+                .andExpect(status().isUnauthorized)
+                .andExpect(jsonPath("$.error").value("No se pudo iniciar sesión. Probá de nuevo en unos minutos."))
+        }
     }
 
     @Test

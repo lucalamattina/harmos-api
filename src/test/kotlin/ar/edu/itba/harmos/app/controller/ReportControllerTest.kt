@@ -20,6 +20,8 @@ import org.mockito.Mockito.`when`
 import org.mockito.Mockito.any
 import org.mockito.Mockito.anyString
 import org.mockito.Mockito.doReturn
+import org.mockito.Mockito.never
+import org.mockito.Mockito.verify
 import org.mockito.junit.jupiter.MockitoExtension
 import org.springframework.web.multipart.MultipartFile
 import org.springframework.mock.web.MockMultipartFile
@@ -228,7 +230,53 @@ class ReportControllerTest {
                 .param("specialtyId", "1")
         )
             .andExpect(status().isBadRequest)
-            .andExpect(jsonPath("$.errors.file").value("El archivo es obligatorio para crear un reporte"))
+            .andExpect(jsonPath("$.errors.file").value("El archivo es obligatorio para crear un informe"))
+    }
+
+    private fun performCreateUploading(fileUrl: String) = run {
+        setCurrentUser(createUser())
+        doReturn(fileUrl).`when`(cloudinaryService).uploadDocument(anyK<MultipartFile>(), anyString())
+        mockMvc.perform(
+            multipart("/reports")
+                .file(MockMultipartFile("file", "report.pdf", "application/pdf", ByteArray(2048)))
+                .param("title", "Test Report")
+                .param("patientId", "1")
+                .param("specialtyId", "1")
+        )
+    }
+
+    private fun stubCreation() =
+        `when`(reportService.createReportWithFile(anyK<CreateReportRequest>(), anyK<AppUser>(), anyString()))
+
+    @Test
+    fun `createReport deletes the uploaded file when the patient or specialty does not exist`() {
+        stubCreation().thenReturn(null)
+
+        performCreateUploading("https://files/orphan.pdf")
+            .andExpect(status().isBadRequest)
+            .andExpect(jsonPath("$.errors.patientId").value("Paciente o especialidad no encontrados"))
+
+        verify(cloudinaryService).deleteByUrl("https://files/orphan.pdf")
+    }
+
+    @Test
+    fun `createReport deletes the uploaded file when the doctor has no access`() {
+        stubCreation().thenAnswer { throw IllegalAccessException("El doctor no tiene acceso a este paciente") }
+
+        performCreateUploading("https://files/orphan.pdf")
+            .andExpect(status().isForbidden)
+            .andExpect(jsonPath("$.error").value("El doctor no tiene acceso a este paciente"))
+
+        verify(cloudinaryService).deleteByUrl("https://files/orphan.pdf")
+    }
+
+    @Test
+    fun `createReport deletes the uploaded file when saving fails`() {
+        stubCreation().thenThrow(RuntimeException("db down"))
+
+        performCreateUploading("https://files/orphan.pdf").andExpect(status().isInternalServerError)
+
+        verify(cloudinaryService).deleteByUrl("https://files/orphan.pdf")
     }
 
     /**
@@ -270,5 +318,7 @@ class ReportControllerTest {
             .andExpect(jsonPath("$.title").value(report.title))
             .andExpect(jsonPath("$.file.url").value("https://api.cloudinary.com/v1_1/c/raw/download?expires_at=1"))
             .andExpect(jsonPath("$.file.downloadUrl").value("https://api.cloudinary.com/v1_1/c/raw/download?expires_at=1"))
+
+        verify(cloudinaryService, never()).deleteByUrl(anyString())
     }
 }

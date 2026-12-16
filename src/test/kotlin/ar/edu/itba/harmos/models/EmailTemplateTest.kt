@@ -39,20 +39,24 @@ class EmailTemplateTest {
     }
 
     @Test
-    fun `announcementNotification keeps literal backslashes in attributes`() {
+    fun `announcementNotification styles the specialties and image without stray backslashes`() {
         val t = EmailTemplate.announcementNotification("T", "C", "L", specialties = "X", imageUrl = "https://img")
-        assertThat(t.body).contains("src=\\\"https://img\\\"")
+        assertThat(t.body)
+            .contains("""<div style="font-size: 15px; color: #666; margin-bottom: 12px;"><strong>Especialidades:</strong> X</div>""")
+            .contains("""src="https://img" alt="Imagen del anuncio" style="width:100%;""")
+            .doesNotContain("\\")
     }
 
     @Test
     fun `reportCreated and reportModified include title, patient, author and link`() {
         val c = EmailTemplate.reportCreated("Evolución", "Juan Pérez", "Dra. Ana", "https://app/r/1")
-        assertThat(c.subject).isEqualTo("Nuevo Reporte: Evolución")
+        assertThat(c.subject).isEqualTo("Nuevo informe: Evolución")
         assertThat(c.body).contains("Juan Pérez").contains("Dra. Ana").contains("https://app/r/1")
 
         val m = EmailTemplate.reportModified("Evolución", "Juan Pérez", "Dr. Luis", "https://app/r/1")
-        assertThat(m.subject).isEqualTo("Reporte Modificado: Evolución")
+        assertThat(m.subject).isEqualTo("Informe modificado: Evolución")
         assertThat(m.body).contains("modificado por <strong>Dr. Luis</strong>")
         assertThat(m.isHtml).isTrue
+        assertThat(c.body + m.body).doesNotContainIgnoringCase("reporte")
     }
 }

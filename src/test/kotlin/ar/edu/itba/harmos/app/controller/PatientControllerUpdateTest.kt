@@ -61,7 +61,7 @@ class PatientControllerUpdateTest {
         assertThat(response.statusCode).isEqualTo(HttpStatus.FORBIDDEN)
         @Suppress("UNCHECKED_CAST")
         assertThat((response.body as Map<String, Any>)["error"])
-            .isEqualTo("Forbidden: only administrators can edit patients")
+            .isEqualTo("Solo un administrador puede editar pacientes")
         verifyNoInteractions(patientService)
     }
 
