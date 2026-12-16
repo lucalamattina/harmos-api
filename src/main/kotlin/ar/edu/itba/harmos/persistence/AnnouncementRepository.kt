@@ -20,6 +20,7 @@ interface AnnouncementRepository : PagingAndSortingRepository<Announcement, Long
             SELECT 1 FROM a.specialties s 
             WHERE s.name IN :specialties
         )
+        OR a.specialties IS EMPTY
     """)
     fun findBySpecialtiesIn(@Param("specialties") specialties: List<String>, pageable: Pageable): Page<Announcement>
 
@@ -46,4 +47,14 @@ interface AnnouncementRepository : PagingAndSortingRepository<Announcement, Long
         )
     """)
     fun findForAllSpecialties(pageable: Pageable): Page<Announcement>
+
+    @Query("""
+        SELECT a FROM Announcement a
+        WHERE a.specialties IS NOT EMPTY
+        AND NOT EXISTS (
+            SELECT 1 FROM Specialty sp
+            WHERE sp NOT MEMBER OF a.specialties
+        )
+    """)
+    fun findListingEverySpecialty(): List<Announcement>
 }

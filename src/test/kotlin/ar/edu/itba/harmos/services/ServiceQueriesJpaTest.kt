@@ -1,5 +1,7 @@
 package ar.edu.itba.harmos.services
 
+import ar.edu.itba.harmos.dtos.requests.CreateAnnouncementRequest
+import ar.edu.itba.harmos.dtos.requests.EditAnnouncementRequest
 import ar.edu.itba.harmos.dtos.requests.EditAppUserRequest
 import ar.edu.itba.harmos.models.Announcement
 import ar.edu.itba.harmos.models.AppUser
@@ -22,6 +24,7 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.mockingDetails
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest
 import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager
@@ -300,5 +303,107 @@ class ServiceQueriesJpaTest {
 
         val generalPage = announcementRepository.findForAllSpecialties(PageRequest.of(0, 10))
         assertThat(generalPage.content.map { it.id }).containsExactlyInAnyOrder(general.id, withoutSpecialties.id).doesNotContain(forFono.id)
+    }
+
+    private fun announcementService() = AnnouncementService(
+        announcementRepository, specialtyService, mock(AsyncNotificationService::class.java), mock(CloudinaryService::class.java)
+    )
+
+    private fun visibleTo(user: AppUser) = announcementService().searchAnnouncementsVisibleTo(user, 0, 50, null).content
+        .map { it.title }.also { listed ->
+            val readable = announcementRepository.findAll().filter { announcementService().canView(user, it) }.map { it.title }
+            assertThat(listed).containsExactlyInAnyOrderElementsOf(readable)
+        }
+
+    private fun specialtyCreatedLater(): AppUser {
+        val musico = em.persist(Specialty("Musicoterapia Test"))
+        val dario = em.persist(AppUser("dario@t.com", "x", "Darío", "Paz", "4", musico, mutableSetOf(doctorRole)))
+        em.flush()
+        return dario
+    }
+
+    @Test
+    fun `an announcement for everyone reaches specialties created later and users without one`() {
+        val admin = em.persist(AppUser("adm@t.com", "x", "Ad", "Min", "5", null, mutableSetOf(em.persist(Role("ADMINISTRATOR")))))
+        val withoutSpecialty = em.persist(AppUser("sin@t.com", "x", "Sin", "Esp", "6", null, mutableSetOf(doctorRole)))
+        val service = announcementService()
+        service.createAnnouncement(CreateAnnouncementRequest("Todos", "c"), ana)
+        service.createAnnouncement(CreateAnnouncementRequest("Kine", "c", listOf(kine.name)), ana)
+        val edited = service.createAnnouncement(CreateAnnouncementRequest("Editado", "c", listOf(kine.name)), ana)!!
+        service.updateAnnouncement(edited.id, EditAnnouncementRequest(null, null, emptyList()))
+        em.flush()
+        val dario = specialtyCreatedLater()
+        em.clear()
+
+        assertThat(visibleTo(dario)).containsExactlyInAnyOrder("Todos", "Editado")
+        assertThat(visibleTo(withoutSpecialty)).containsExactlyInAnyOrder("Todos", "Editado")
+        assertThat(visibleTo(bruno)).containsExactlyInAnyOrder("Todos", "Editado")
+        assertThat(visibleTo(ana)).containsExactlyInAnyOrder("Todos", "Editado", "Kine")
+        assertThat(visibleTo(admin)).containsExactlyInAnyOrder("Todos", "Editado", "Kine")
+    }
+
+    @Test
+    fun `existing announcements for everyone also reach specialties created later`() {
+        val all = specialtyRepository.findAll().toMutableSet()
+        val general = em.persist(Announcement("Viejo para todos", "c", LocalDateTime.now(), all, ana))
+        em.persist(Announcement("Viejo para kine", "c", LocalDateTime.now(), mutableSetOf(kine), ana))
+        em.persist(Announcement("Sin especialidades", "c", LocalDateTime.now(), mutableSetOf(), ana))
+        em.flush()
+        em.clear()
+
+        assertThat(announcementService().clearSpecialtiesOfGeneralAnnouncements()).containsExactly(general.id)
+        em.flush()
+        em.clear()
+        assertThat(announcementService().clearSpecialtiesOfGeneralAnnouncements()).isEmpty()
+
+        val dario = specialtyCreatedLater()
+        assertThat(visibleTo(dario)).containsExactlyInAnyOrder("Viejo para todos", "Sin especialidades")
+        assertThat(visibleTo(ana)).containsExactlyInAnyOrder("Viejo para todos", "Viejo para kine", "Sin especialidades")
+    }
+
+    @Test
+    @Suppress("UNCHECKED_CAST")
+    fun `an announcement notifies and emails everyone who can see it, except its author`() {
+        em.persist(AppUser("sin@t.com", "x", "Sin", "Esp", "6", null, mutableSetOf(doctorRole)))
+        specialtyCreatedLater()
+        val emailService = mock(EmailService::class.java)
+        val service = AnnouncementService(
+            announcementRepository, specialtyService,
+            AsyncNotificationService(NotificationService(notificationRepository), appUserService, emailService, "http://front"),
+            mock(CloudinaryService::class.java)
+        )
+        fun notified(id: Long) = notificationRepository.findAll().filter { it.announcementId == id }.map { it.user.email }
+        fun emailed() = mockingDetails(emailService).invocations.flatMap { it.arguments[0] as List<String> }
+
+        val everyone = appUserRepository.findAll().map { it.email } - ana.email
+        val general = service.createAnnouncement(CreateAnnouncementRequest("Todos", "c"), ana)!!
+        assertThat(everyone).contains("sin@t.com", "dario@t.com", "bruno@t.com")
+        assertThat(notified(general.id)).containsExactlyInAnyOrderElementsOf(everyone)
+        assertThat(emailed()).containsExactlyInAnyOrderElementsOf(everyone)
+
+        val targeted = service.createAnnouncement(CreateAnnouncementRequest("Kine", "c", listOf(kine.name)), ana)!!
+        assertThat(notified(targeted.id)).containsExactly("carla@t.com")
+        assertThat(emailed() - everyone.toSet()).isEmpty()
+        assertThat(emailed()).hasSize(everyone.size + 1)
+
+        // Neither editing nor converting the existing announcements sends anything.
+        service.updateAnnouncement(targeted.id, EditAnnouncementRequest(null, null, emptyList()))
+        service.updateAnnouncement(general.id, EditAnnouncementRequest(null, null, listOf(kine.name)))
+        em.persist(Announcement("Viejo", "c", LocalDateTime.now(), specialtyRepository.findAll().toMutableSet(), ana))
+        em.flush()
+        assertThat(service.clearSpecialtiesOfGeneralAnnouncements()).hasSize(1)
+        assertThat(notificationRepository.findAll().toList()).hasSize(everyone.size + 1)
+        assertThat(emailed()).hasSize(everyone.size + 1)
+    }
+
+    @Test
+    fun `filtering by specialty includes the announcements for everyone`() {
+        em.persist(Announcement("Todos", "c", LocalDateTime.now(), mutableSetOf(), ana))
+        em.persist(Announcement("Kine", "c", LocalDateTime.now(), mutableSetOf(kine), ana))
+        em.persist(Announcement("Fono", "c", LocalDateTime.now(), mutableSetOf(fono), ana))
+        em.flush()
+
+        val titles = announcementRepository.findBySpecialtiesIn(listOf(kine.name), PageRequest.of(0, 10)).content.map { it.title }
+        assertThat(titles).containsExactlyInAnyOrder("Todos", "Kine")
     }
 }

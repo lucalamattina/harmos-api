@@ -71,6 +71,21 @@ class AsyncNotificationServiceTest {
     }
 
     @Test
+    fun `announcement email names the specialties, or says it is for all of them`() {
+        fun emailFor(specialties: MutableSet<Specialty>) = Announcement(
+            title = "Reunión", content = "Contenido", date = LocalDateTime.now(),
+            specialties = specialties, createdBy = author, id = 7L
+        ).let { service.sendAnnouncementEmailsAsync(it, listOf(recipient)) }
+
+        emailFor(mutableSetOf(specialty))
+        emailFor(mutableSetOf())
+
+        val (targeted, general) = callsTo(emailService, "sendBatch").map { (it[1] as EmailTemplate).body }
+        assertThat(targeted).contains("Psicología").doesNotContain("Todas las especialidades")
+        assertThat(general).contains("Todas las especialidades")
+    }
+
+    @Test
     fun `report created email links to reports page`() {
         service.sendReportCreatedEmailAsync(report(author), listOf(recipient), author)
 
