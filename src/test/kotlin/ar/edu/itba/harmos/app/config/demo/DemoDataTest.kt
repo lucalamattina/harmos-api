@@ -1,6 +1,7 @@
 package ar.edu.itba.harmos.app.config.demo
 
 import ar.edu.itba.harmos.models.PatientStatus
+import ar.edu.itba.harmos.services.ScheduleService
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import java.time.DayOfWeek
@@ -85,14 +86,14 @@ class DemoDataTest {
     }
 
     @Test
-    fun `schedules are weekdays between 08 00 and 20 00 lasting 45 or 60 minutes`() {
+    fun `schedules are weekdays within the allowed hours lasting 45 or 60 minutes`() {
         assertThat(DemoData.schedules.size).isBetween(25, 31)
         DemoData.schedules.forEach { s ->
             assertThat(s.day).describedAs("$s").isNotIn(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)
             val from = minutes(s.hourFrom, s.minuteFrom)
             val to = minutes(s.hourTo, s.minuteTo)
-            assertThat(from).describedAs("$s").isGreaterThanOrEqualTo(minutes(8, 0))
-            assertThat(to).describedAs("$s").isLessThanOrEqualTo(minutes(20, 0))
+            assertThat(from).describedAs("$s").isGreaterThanOrEqualTo(minutes(ScheduleService.OPENING_HOUR, 0))
+            assertThat(to).describedAs("$s").isLessThanOrEqualTo(minutes(ScheduleService.CLOSING_HOUR, 0))
             assertThat(to - from).describedAs("$s").isIn(45, 60)
         }
     }
@@ -102,6 +103,11 @@ class DemoDataTest {
         DemoData.schedules.forEach { s ->
             assertThat(patientsByKey.getValue(s.patientKey).doctorKeys).describedAs("$s").contains(s.doctorKey)
         }
+    }
+
+    @Test
+    fun `no schedule is repeated`() {
+        assertThat(DemoData.schedules).doesNotHaveDuplicates()
     }
 
     @Test
