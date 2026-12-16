@@ -12,6 +12,7 @@ import io.jsonwebtoken.SignatureAlgorithm
 import io.jsonwebtoken.security.Keys
 import org.springframework.http.HttpStatus
 import org.springframework.security.authentication.AuthenticationManager
+import org.springframework.security.authentication.AuthenticationServiceException
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
 import org.springframework.security.core.Authentication
 import org.springframework.security.core.AuthenticationException
@@ -25,6 +26,9 @@ import javax.servlet.http.HttpServletRequest
 import javax.servlet.http.HttpServletResponse
 import kotlin.collections.ArrayList
 
+
+private class InvalidLoginRequestException(message: String, cause: Throwable? = null) :
+    AuthenticationException(message, cause)
 
 class AuthenticationFilter(
     private val authenticationManager: AuthenticationManager,
@@ -45,7 +49,7 @@ class AuthenticationFilter(
                 ObjectMapper().readValue(req.inputStream, AppUser::class.java)
             
             if (appUser.email.isBlank() || appUser.password.isBlank()) {
-                throw RuntimeException("Email and password are required")
+                throw InvalidLoginRequestException("Completá el email y la contraseña.")
             }
             
             authenticationManager.authenticate(
@@ -56,11 +60,11 @@ class AuthenticationFilter(
                 )
             )
         } catch (e: IOException) {
-            throw RuntimeException("Invalid request format", e)
+            throw InvalidLoginRequestException("El pedido de inicio de sesión no es válido.", e)
         } catch (e: AuthenticationException) {
             throw e
         } catch (e: Exception) {
-            throw RuntimeException("Authentication failed", e)
+            throw AuthenticationServiceException("Authentication failed", e)
         }
     }
 
@@ -105,6 +109,12 @@ class AuthenticationFilter(
     ) {
         response.status = HttpServletResponse.SC_UNAUTHORIZED
         response.contentType = "application/json"
-        response.writer.write("{\"error\": \"Authentication failed: ${failed.message}\"}")
+        response.characterEncoding = "UTF-8"
+        val message = when (failed) {
+            is InvalidLoginRequestException -> failed.message
+            is AuthenticationServiceException -> "No se pudo iniciar sesión. Probá de nuevo en unos minutos."
+            else -> "Usuario o contraseña incorrecta"
+        }
+        response.writer.write(ObjectMapper().writeValueAsString(mapOf("error" to message)))
     }
 }

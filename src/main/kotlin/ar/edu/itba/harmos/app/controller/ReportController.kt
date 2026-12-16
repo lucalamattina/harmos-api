@@ -4,6 +4,7 @@ import ar.edu.itba.harmos.dtos.requests.CreateReportRequest
 import ar.edu.itba.harmos.dtos.requests.EditReportRequest
 import ar.edu.itba.harmos.dtos.responses.ReportResponse
 import ar.edu.itba.harmos.models.AppUser
+import ar.edu.itba.harmos.models.Report
 import ar.edu.itba.harmos.security.annotations.CurrentUser
 import ar.edu.itba.harmos.services.CloudinaryService
 import ar.edu.itba.harmos.services.ReportService
@@ -95,6 +96,16 @@ class ReportController(
         }
     }
 
+    private fun createReportOrDeleteFile(request: CreateReportRequest, appUser: AppUser, fileUrl: String): Report? {
+        var report: Report? = null
+        try {
+            report = reportService.createReportWithFile(request, appUser, fileUrl)
+            return report
+        } finally {
+            if (report == null) cloudinaryService.deleteByUrl(fileUrl)
+        }
+    }
+
     @PostMapping(consumes = ["multipart/form-data"])
     @ResponseBody
     fun createReport(
@@ -125,7 +136,7 @@ class ReportController(
         }
 
         if (file.isEmpty) {
-            fieldErrors["file"] = "El archivo es obligatorio para crear un reporte"
+            fieldErrors["file"] = "El archivo es obligatorio para crear un informe"
         } else {
             val fileValidation = validateReportFile(file)
             fileValidation.exceptionOrNull()?.let {
@@ -142,11 +153,11 @@ class ReportController(
             val fileUrl = uploadReportFile(file, isImage)
 
             if (fileUrl.isBlank()) {
-                return ResponseEntity(mapOf("error" to "Error al subir el archivo. Inténtelo de nuevo"), HttpStatus.INTERNAL_SERVER_ERROR)
+                return ResponseEntity(mapOf("error" to "Error al subir el archivo. Intentalo de nuevo"), HttpStatus.INTERNAL_SERVER_ERROR)
             }
 
             val createReportRequest = CreateReportRequest(title.trim(), patientId, specialtyId)
-            val report = reportService.createReportWithFile(createReportRequest, appUser, fileUrl)
+            val report = createReportOrDeleteFile(createReportRequest, appUser, fileUrl)
                 ?: return ResponseEntity(
                     mapOf("errors" to mapOf("patientId" to "Paciente o especialidad no encontrados")),
                     HttpStatus.BAD_REQUEST
@@ -159,7 +170,7 @@ class ReportController(
             ResponseEntity(mapOf("error" to e.message), HttpStatus.FORBIDDEN)
         } catch (e: Exception) {
             logger.error("Error creating report", e)
-            ResponseEntity(mapOf("error" to "Error interno del servidor. Inténtelo de nuevo más tarde"), HttpStatus.INTERNAL_SERVER_ERROR)
+            ResponseEntity(mapOf("error" to "Error interno del servidor. Intentalo de nuevo más tarde"), HttpStatus.INTERNAL_SERVER_ERROR)
         }
     }
 
@@ -217,9 +228,9 @@ class ReportController(
                 if (!title.isNullOrBlank()) filters.add("título")
 
                 val message = if (filters.isNotEmpty()) {
-                    "No se encontraron reportes para los filtros especificados: ${filters.joinToString(", ")}"
+                    "No se encontraron informes para los filtros especificados: ${filters.joinToString(", ")}"
                 } else {
-                    "No se encontraron reportes"
+                    "No se encontraron informes"
                 }
 
                 return ResponseEntity(mapOf(
@@ -259,7 +270,7 @@ class ReportController(
         } catch (e: Exception) {
             logger.error("Error fetching reports for doctor", e)
             ResponseEntity(
-                mapOf("error" to "Error al obtener reportes. Inténtelo de nuevo más tarde"),
+                mapOf("error" to "Error al obtener informes. Intentalo de nuevo más tarde"),
                 HttpStatus.INTERNAL_SERVER_ERROR
             )
         }
@@ -276,12 +287,12 @@ class ReportController(
         }
 
         if (id <= 0) {
-            return ResponseEntity(mapOf("error" to "ID del reporte inválido"), HttpStatus.BAD_REQUEST)
+            return ResponseEntity(mapOf("error" to "ID del informe inválido"), HttpStatus.BAD_REQUEST)
         }
 
         return try {
             val report = reportService.getReportById(id)
-                ?: return ResponseEntity(mapOf("error" to "Reporte no encontrado"), HttpStatus.NOT_FOUND)
+                ?: return ResponseEntity(mapOf("error" to "Informe no encontrado"), HttpStatus.NOT_FOUND)
 
             if (!reportService.isAdmin(appUser) && report.doctor.id != appUser.id && !report.patient.doctors.contains(appUser)) {
                 return ResponseEntity(mapOf("error" to "No tenés acceso a este informe"), HttpStatus.FORBIDDEN)
@@ -293,7 +304,7 @@ class ReportController(
         } catch (e: Exception) {
             logger.error("Error fetching report by id", e)
             ResponseEntity(
-                mapOf("error" to "Error al obtener el reporte. Inténtelo de nuevo más tarde"),
+                mapOf("error" to "Error al obtener el informe. Intentalo de nuevo más tarde"),
                 HttpStatus.INTERNAL_SERVER_ERROR
             )
         }
@@ -314,14 +325,14 @@ class ReportController(
         }
 
         if (id <= 0) {
-            return ResponseEntity(mapOf("error" to "ID del reporte inválido"), HttpStatus.BAD_REQUEST)
+            return ResponseEntity(mapOf("error" to "ID del informe inválido"), HttpStatus.BAD_REQUEST)
         }
 
         val existingReport = reportService.getReportById(id)
-            ?: return ResponseEntity(mapOf("error" to "Reporte no encontrado"), HttpStatus.NOT_FOUND)
+            ?: return ResponseEntity(mapOf("error" to "Informe no encontrado"), HttpStatus.NOT_FOUND)
 
         if (!reportService.isAdmin(appUser) && existingReport.doctor.id != appUser.id) {
-            return ResponseEntity(mapOf("error" to "Solo el doctor que creó el reporte o un administrador puede editarlo"), HttpStatus.FORBIDDEN)
+            return ResponseEntity(mapOf("error" to "Solo el doctor que creó el informe o un administrador puede editarlo"), HttpStatus.FORBIDDEN)
         }
 
         val fieldErrors = linkedMapOf<String, String>()
@@ -365,7 +376,7 @@ class ReportController(
             )
 
             val updatedReport = reportService.updateReport(id, editReportRequest, appUser, file)
-                ?: return ResponseEntity(mapOf("error" to "No se pudo actualizar el reporte"), HttpStatus.INTERNAL_SERVER_ERROR)
+                ?: return ResponseEntity(mapOf("error" to "No se pudo actualizar el informe"), HttpStatus.INTERNAL_SERVER_ERROR)
 
             ResponseEntity(ReportResponse.singleFromModel(updatedReport, cloudinaryService), HttpStatus.OK)
         } catch (e: IllegalArgumentException) {
@@ -376,7 +387,7 @@ class ReportController(
             ResponseEntity(mapOf("error" to e.message), HttpStatus.INTERNAL_SERVER_ERROR)
         } catch (e: Exception) {
             logger.error("Error updating report", e)
-            ResponseEntity(mapOf("error" to "Error interno del servidor. Inténtelo de nuevo más tarde"), HttpStatus.INTERNAL_SERVER_ERROR)
+            ResponseEntity(mapOf("error" to "Error interno del servidor. Intentalo de nuevo más tarde"), HttpStatus.INTERNAL_SERVER_ERROR)
         }
     }
 
@@ -390,24 +401,24 @@ class ReportController(
         }
 
         if (id <= 0) {
-            return ResponseEntity(mapOf("error" to "ID del reporte inválido"), HttpStatus.BAD_REQUEST)
+            return ResponseEntity(mapOf("error" to "ID del informe inválido"), HttpStatus.BAD_REQUEST)
         }
 
         return try {
             val existingReport = reportService.getReportById(id)
             if (existingReport == null) {
-                return ResponseEntity(mapOf("error" to "Reporte no encontrado"), HttpStatus.NOT_FOUND)
+                return ResponseEntity(mapOf("error" to "Informe no encontrado"), HttpStatus.NOT_FOUND)
             }
 
             if (!reportService.isAdmin(appUser) && existingReport.doctor.id != appUser.id) {
-                return ResponseEntity(mapOf("error" to "Solo el doctor que creó el reporte o un administrador puede eliminarlo"), HttpStatus.FORBIDDEN)
+                return ResponseEntity(mapOf("error" to "Solo el doctor que creó el informe o un administrador puede eliminarlo"), HttpStatus.FORBIDDEN)
             }
 
             val deleted = reportService.deleteReport(id, appUser)
             if (deleted) {
-                ResponseEntity(mapOf("message" to "Reporte eliminado correctamente"), HttpStatus.OK)
+                ResponseEntity(mapOf("message" to "Informe eliminado correctamente"), HttpStatus.OK)
             } else {
-                ResponseEntity(mapOf("error" to "No se pudo eliminar el reporte"), HttpStatus.INTERNAL_SERVER_ERROR)
+                ResponseEntity(mapOf("error" to "No se pudo eliminar el informe"), HttpStatus.INTERNAL_SERVER_ERROR)
             }
         } catch (e: IllegalArgumentException) {
             ResponseEntity(mapOf("error" to "ID inválido: ${e.message}"), HttpStatus.BAD_REQUEST)
@@ -416,7 +427,7 @@ class ReportController(
         } catch (e: Exception) {
             logger.error("Error deleting report", e)
             ResponseEntity(
-                mapOf("error" to "Error al eliminar el reporte. Inténtelo de nuevo más tarde"),
+                mapOf("error" to "Error al eliminar el informe. Intentalo de nuevo más tarde"),
                 HttpStatus.INTERNAL_SERVER_ERROR
             )
         }
@@ -434,19 +445,19 @@ class ReportController(
         }
 
         if (id <= 0) {
-            return ResponseEntity(mapOf("error" to "ID del reporte inválido"), HttpStatus.BAD_REQUEST)
+            return ResponseEntity(mapOf("error" to "ID del informe inválido"), HttpStatus.BAD_REQUEST)
         }
 
         return try {
             val report = reportService.getReportById(id)
-                ?: return ResponseEntity(mapOf("error" to "Reporte no encontrado"), HttpStatus.NOT_FOUND)
+                ?: return ResponseEntity(mapOf("error" to "Informe no encontrado"), HttpStatus.NOT_FOUND)
 
             if (!reportService.isAdmin(appUser) && report.doctor.id != appUser.id && !report.patient.doctors.contains(appUser)) {
                 return ResponseEntity(mapOf("error" to "No tenés acceso a este informe"), HttpStatus.FORBIDDEN)
             }
 
             if (report.fileUrl.isBlank()) {
-                return ResponseEntity(mapOf("error" to "Este reporte no tiene archivo asociado"), HttpStatus.NOT_FOUND)
+                return ResponseEntity(mapOf("error" to "Este informe no tiene archivo asociado"), HttpStatus.NOT_FOUND)
             }
 
             val asset = cloudinaryService.assetFromUrl(report.fileUrl)
@@ -470,7 +481,7 @@ class ReportController(
         } catch (e: Exception) {
             logger.error("Error fetching report file", e)
             ResponseEntity(
-                mapOf("error" to "Error al obtener el archivo del reporte. Inténtelo de nuevo más tarde"),
+                mapOf("error" to "Error al obtener el archivo del informe. Intentalo de nuevo más tarde"),
                 HttpStatus.INTERNAL_SERVER_ERROR
             )
         }
@@ -543,9 +554,9 @@ class ReportController(
                 if (!title.isNullOrBlank()) filters.add("título")
 
                 val message = if (filters.isNotEmpty()) {
-                    "No se encontraron reportes en el sistema para los filtros especificados: ${filters.joinToString(", ")}"
+                    "No se encontraron informes en el sistema para los filtros especificados: ${filters.joinToString(", ")}"
                 } else {
-                    "No se encontraron reportes en el sistema"
+                    "No se encontraron informes en el sistema"
                 }
 
                 return ResponseEntity(mapOf(
@@ -585,7 +596,7 @@ class ReportController(
         } catch (e: Exception) {
             logger.error("Error fetching all reports for admin", e)
             ResponseEntity(
-                mapOf("error" to "Error al obtener reportes. Inténtelo de nuevo más tarde"),
+                mapOf("error" to "Error al obtener informes. Intentalo de nuevo más tarde"),
                 HttpStatus.INTERNAL_SERVER_ERROR
             )
         }

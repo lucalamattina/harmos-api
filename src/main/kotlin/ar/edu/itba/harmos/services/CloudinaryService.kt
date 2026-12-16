@@ -63,7 +63,7 @@ class CloudinaryService(
             val result = cloudinary.uploader().upload(file.bytes, uploadParams)
             return result["secure_url"] as String
         } catch (e: IOException) {
-            throw RuntimeException("Error uploading image to Cloudinary", e)
+            throw RuntimeException("No se pudo subir la imagen", e)
         }
     }
     
@@ -90,7 +90,7 @@ class CloudinaryService(
             val result = cloudinary.uploader().upload(file.bytes, uploadParams)
             return result["secure_url"] as String
         } catch (e: IOException) {
-            throw RuntimeException("Error uploading document to Cloudinary", e)
+            throw RuntimeException("No se pudo subir el documento", e)
         }
     }
     

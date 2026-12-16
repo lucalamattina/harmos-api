@@ -133,7 +133,7 @@ class UserController(
             val error = forgotPasswordRequest.getValidationError() ?: "Datos inválidos"
             logger.warn("Forgot-password validation failed: {}", error)
             return ResponseEntity(
-                mapOf("message" to "If the email is registered, a reset link will be sent"),
+                mapOf("message" to "Si el email está registrado, vas a recibir un enlace para restablecer la contraseña"),
                 HttpStatus.OK
             )
         }
@@ -145,13 +145,13 @@ class UserController(
             appUserService.createPasswordResetTokenForUser(forgotPasswordRequest.email.trim())
             logger.info("Forgot-password flow completed for request")
             ResponseEntity(
-                mapOf("message" to "If the email is registered, a reset link will be sent"),
+                mapOf("message" to "Si el email está registrado, vas a recibir un enlace para restablecer la contraseña"),
                 HttpStatus.OK
             )
         } catch (e: Exception) {
             logger.error("Error processing forgot-password request", e)
             ResponseEntity(
-                mapOf("message" to "If the email is registered, a reset link will be sent"),
+                mapOf("message" to "Si el email está registrado, vas a recibir un enlace para restablecer la contraseña"),
                 HttpStatus.OK
             )
         }
@@ -160,7 +160,7 @@ class UserController(
     @PostMapping("/create-reset-token")
     fun createResetToken(@RequestParam email: String): ResponseEntity<Any> {
         appUserService.createPasswordResetTokenForUser(email)
-        return ResponseEntity(mapOf("message" to "Password reset email sent"), HttpStatus.OK)
+        return ResponseEntity(mapOf("message" to "Email para restablecer la contraseña enviado"), HttpStatus.OK)
     }
 
     @GetMapping("/validate-reset-token")

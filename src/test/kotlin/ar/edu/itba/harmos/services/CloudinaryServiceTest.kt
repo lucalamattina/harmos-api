@@ -222,7 +222,7 @@ class CloudinaryServiceTest {
 
             assertThatThrownBy { service.uploadImage(image(), "x") }
                 .isInstanceOf(RuntimeException::class.java)
-                .hasMessageContaining("Error uploading image")
+                .hasMessageContaining("No se pudo subir la imagen")
                 .hasCauseInstanceOf(IOException::class.java)
         }
 
@@ -268,7 +268,7 @@ class CloudinaryServiceTest {
 
             assertThatThrownBy { service.uploadDocument(document(), "reports") }
                 .isInstanceOf(RuntimeException::class.java)
-                .hasMessageContaining("Error uploading document")
+                .hasMessageContaining("No se pudo subir el documento")
         }
 
         @Test

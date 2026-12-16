@@ -148,7 +148,7 @@ class ReportControllerCrudTest {
             Fixtures.authenticateAs(colleague)
             mockMvc.perform(putMultipart(50).param("title", "x"))
                 .andExpect(status().isForbidden)
-                .andExpect(jsonPath("$.error", containsString("Solo el doctor que creó el reporte")))
+                .andExpect(jsonPath("$.error", containsString("Solo el doctor que creó el informe")))
             verify(reportService, never()).updateReport(anyLong(), mAny(), mAny(), nullable(MultipartFile::class.java))
         }
 
@@ -378,7 +378,7 @@ class ReportControllerCrudTest {
         fun `GET reports empty without filters`() {
             Fixtures.authenticateAs(author)
             stubDoctorPage(Page.empty())
-            mockMvc.perform(get("/reports")).andExpect(jsonPath("$.message").value("No se encontraron reportes"))
+            mockMvc.perform(get("/reports")).andExpect(jsonPath("$.message").value("No se encontraron informes"))
         }
 
         @Test
@@ -434,7 +434,7 @@ class ReportControllerCrudTest {
                     nullable(String::class.java), anyInt(), anyInt(), nullable(String::class.java), nullable(String::class.java)
                 )
             ).thenReturn(Page.empty())
-            mockMvc.perform(get("/reports/all")).andExpect(jsonPath("$.message").value("No se encontraron reportes en el sistema"))
+            mockMvc.perform(get("/reports/all")).andExpect(jsonPath("$.message").value("No se encontraron informes en el sistema"))
         }
     }
 }

@@ -154,6 +154,7 @@ class NotificationControllerTest {
 
         mockMvc.perform(get("/notifications/1"))
             .andExpect(status().isForbidden)
+            .andExpect(jsonPath("$.error").value("No tenés acceso a esta notificación"))
     }
 
     @Test
@@ -166,6 +167,7 @@ class NotificationControllerTest {
 
         mockMvc.perform(get("/notifications/99"))
             .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error").value("Notificación no encontrada"))
     }
 
     @Test
@@ -198,6 +200,7 @@ class NotificationControllerTest {
 
         mockMvc.perform(patch("/notifications/1/read"))
             .andExpect(status().isForbidden)
+            .andExpect(jsonPath("$.error").value("No tenés acceso a esta notificación"))
     }
 
     @Test
@@ -210,5 +213,6 @@ class NotificationControllerTest {
 
         mockMvc.perform(patch("/notifications/99/read"))
             .andExpect(status().isNotFound)
+            .andExpect(jsonPath("$.error").value("Notificación no encontrada"))
     }
 }

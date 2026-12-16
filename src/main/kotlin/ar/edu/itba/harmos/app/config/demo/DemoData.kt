@@ -221,7 +221,7 @@ object DemoData {
                     val author = byKey.getValue(r.authorKey)
                     val patient = patients.first { it.key == r.patientKey }
                     list += DemoNotification(user.key,
-                        "Se ha creado un nuevo reporte por ${author.firstName} ${author.lastName} para tu paciente " +
+                        "Se ha creado un nuevo informe por ${author.firstName} ${author.lastName} para tu paciente " +
                             "${patient.firstName} ${patient.lastName}: ${r.title}",
                         read = false, daysAgo = r.daysAgo, reportKey = r.key)
                 }

@@ -66,7 +66,7 @@ class UserControllerTest {
     fun `createResetToken delegates to createPasswordResetTokenForUser (email is sent)`() {
         mockMvc.perform(post("/users/create-reset-token").param("email", "user@example.com"))
             .andExpect(status().isOk)
-            .andExpect(jsonPath("$.message").value("Password reset email sent"))
+            .andExpect(jsonPath("$.message").value("Email para restablecer la contraseña enviado"))
 
         verify(appUserService).createPasswordResetTokenForUser("user@example.com")
         verify(appUserService, never()).createPasswordResetToken(anyString())
@@ -82,7 +82,7 @@ class UserControllerTest {
                 .content("""{"email":"nobody@example.com"}""")
         )
             .andExpect(status().isOk)
-            .andExpect(jsonPath("$.message").value("If the email is registered, a reset link will be sent"))
+            .andExpect(jsonPath("$.message").value("Si el email está registrado, vas a recibir un enlace para restablecer la contraseña"))
     }
 
     @Test
@@ -95,7 +95,7 @@ class UserControllerTest {
                 .content("""{"email":"user@example.com"}""")
         )
             .andExpect(status().isOk)
-            .andExpect(jsonPath("$.message").value("If the email is registered, a reset link will be sent"))
+            .andExpect(jsonPath("$.message").value("Si el email está registrado, vas a recibir un enlace para restablecer la contraseña"))
     }
 
     @Test
@@ -106,7 +106,7 @@ class UserControllerTest {
                 .content("""{"email":"not-an-email"}""")
         )
             .andExpect(status().isOk)
-            .andExpect(jsonPath("$.message").value("If the email is registered, a reset link will be sent"))
+            .andExpect(jsonPath("$.message").value("Si el email está registrado, vas a recibir un enlace para restablecer la contraseña"))
     }
 
     @Test
@@ -120,7 +120,7 @@ class UserControllerTest {
                 .content("""{"email":"user@example.com"}""")
         )
             .andExpect(status().isOk)
-            .andExpect(jsonPath("$.message").value("If the email is registered, a reset link will be sent"))
+            .andExpect(jsonPath("$.message").value("Si el email está registrado, vas a recibir un enlace para restablecer la contraseña"))
     }
 
     @Test

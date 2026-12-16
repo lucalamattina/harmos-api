@@ -258,6 +258,7 @@ class AnnouncementControllerTest {
 
             mockMvc.perform(put("/announcements/5").contentType(MediaType.APPLICATION_JSON).content(editJson))
                 .andExpect(status().isForbidden)
+                .andExpect(jsonPath("$.error").value("Solo quien creó el anuncio o un administrador puede editarlo"))
             verify(announcementService, never()).updateAnnouncement(org.mockito.Mockito.anyLong(), mAny())
         }
 
@@ -299,10 +300,12 @@ class AnnouncementControllerTest {
 
             Fixtures.authenticateAs(author)
             mockMvc.perform(delete("/announcements/6")).andExpect(status().isNotFound)
+                .andExpect(jsonPath("$.error").value("Anuncio no encontrado"))
 
             announcement()
             Fixtures.authenticateAs(otherDoctor)
             mockMvc.perform(delete("/announcements/5")).andExpect(status().isForbidden)
+                .andExpect(jsonPath("$.error").value("Solo quien creó el anuncio o un administrador puede eliminarlo"))
             verify(announcementService, never()).deleteAnnouncement(5L)
 
             `when`(announcementService.deleteAnnouncement(5L)).thenReturn(true)

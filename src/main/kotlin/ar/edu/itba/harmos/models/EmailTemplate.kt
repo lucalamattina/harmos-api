@@ -59,14 +59,14 @@ data class EmailTemplate(
         ): EmailTemplate {
             val year = java.time.Year.now()
             val specialtiesHtml = if (!specialties.isNullOrBlank()) {
-                """<div style=\"font-size: 15px; color: #666; margin-bottom: 12px;\"><strong>Especialidades:</strong> $specialties</div>"""
+                """<div style="font-size: 15px; color: #666; margin-bottom: 12px;"><strong>Especialidades:</strong> $specialties</div>"""
             } else ""
             val authorDateHtml = buildString {
                 if (!date.isNullOrBlank()) append("Publicado el $date")
                 if (!author.isNullOrBlank()) append(" por $author")
             }
             val imageHtml = if (!imageUrl.isNullOrBlank()) {
-                """<img src=\"$imageUrl\" alt=\"Imagen del anuncio\" style=\"width:100%;max-height:220px;object-fit:cover;display:block; margin-bottom: 18px; border-radius: 8px;\" />"""
+                """<img src="$imageUrl" alt="Imagen del anuncio" style="width:100%;max-height:220px;object-fit:cover;display:block; margin-bottom: 18px; border-radius: 8px;" />"""
             } else ""
 
             return EmailTemplate(
@@ -109,7 +109,7 @@ data class EmailTemplate(
             creatorName: String,
             link: String
         ): EmailTemplate {
-            val subject = "Nuevo Reporte: $reportTitle"
+            val subject = "Nuevo informe: $reportTitle"
             val body = """
             <!DOCTYPE html>
             <html>
@@ -123,12 +123,12 @@ data class EmailTemplate(
             </head>
             <body>
                 <div class="container">
-                    <div class="header">Nuevo Reporte</div>
+                    <div class="header">Nuevo informe</div>
                     <div class="content">
                         <p>Hola,</p>
-                        <p>Se ha creado un nuevo reporte "<strong>$reportTitle</strong>" para el paciente <strong>$patientName</strong> por <strong>$creatorName</strong>.</p>
+                        <p>Se ha creado un nuevo informe "<strong>$reportTitle</strong>" para el paciente <strong>$patientName</strong> por <strong>$creatorName</strong>.</p>
                         <p>Podés ver los detalles en el siguiente enlace:</p>
-                        <p><a href="$link">Ver Reporte</a></p>
+                        <p><a href="$link">Ver informe</a></p>
                     </div>
                 </div>
             </body>
@@ -143,7 +143,7 @@ data class EmailTemplate(
             editorName: String,
             link: String
         ): EmailTemplate {
-            val subject = "Reporte Modificado: $reportTitle"
+            val subject = "Informe modificado: $reportTitle"
             val body = """
             <!DOCTYPE html>
             <html>
@@ -157,12 +157,12 @@ data class EmailTemplate(
             </head>
             <body>
                 <div class="container">
-                    <div class="header">Reporte Modificado</div>
+                    <div class="header">Informe modificado</div>
                     <div class="content">
                         <p>Hola,</p>
-                        <p>El reporte "<strong>$reportTitle</strong>" para el paciente <strong>$patientName</strong> ha sido modificado por <strong>$editorName</strong>.</p>
+                        <p>El informe "<strong>$reportTitle</strong>" para el paciente <strong>$patientName</strong> ha sido modificado por <strong>$editorName</strong>.</p>
                         <p>Podés ver los detalles en el siguiente enlace:</p>
-                        <p><a href="$link">Ver Reporte</a></p>
+                        <p><a href="$link">Ver informe</a></p>
                     </div>
                 </div>
             </body>

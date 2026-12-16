@@ -59,7 +59,7 @@ class PatientControllerDeleteTest {
         assertThat(response.statusCode).isEqualTo(HttpStatus.FORBIDDEN)
         @Suppress("UNCHECKED_CAST")
         assertThat((response.body as Map<String, Any>)["error"])
-            .isEqualTo("Forbidden: only administrators can delete patients")
+            .isEqualTo("Solo un administrador puede eliminar pacientes")
         verify(patientService, never()).deletePatientById(anyLong())
     }
 

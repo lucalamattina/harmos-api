@@ -118,16 +118,16 @@ class AnnouncementController(
             return ResponseEntity(HttpStatus.UNAUTHORIZED)
         }
         val announcement = announcementService.getAnnouncementById(id)
-            ?: return ResponseEntity(mapOf("error" to "Announcement not found"), HttpStatus.NOT_FOUND)
+            ?: return ResponseEntity(mapOf("error" to "Anuncio no encontrado"), HttpStatus.NOT_FOUND)
         val isAdmin = appUser.roles.any { it.role == AppUserRole.ADMINISTRATOR.roleName }
         if (!isAdmin && announcement.createdBy.id != appUser.id) {
-            return ResponseEntity(mapOf("error" to "Forbidden: you do not own this announcement"), HttpStatus.FORBIDDEN)
+            return ResponseEntity(mapOf("error" to "Solo quien creó el anuncio o un administrador puede editarlo"), HttpStatus.FORBIDDEN)
         }
         return try {
             val updatedAnnouncement = announcementService.updateAnnouncement(id, editRequest)
             ResponseEntity.ok(AnnouncementResponse.singleFromModel(updatedAnnouncement, cloudinaryService))
         } catch (ex: RuntimeException) {
-            ResponseEntity(mapOf("error" to "Announcement not found"), HttpStatus.NOT_FOUND)
+            ResponseEntity(mapOf("error" to "Anuncio no encontrado"), HttpStatus.NOT_FOUND)
         }
     }
 
@@ -140,16 +140,16 @@ class AnnouncementController(
             return ResponseEntity(HttpStatus.UNAUTHORIZED)
         }
         val announcement = announcementService.getAnnouncementById(id)
-            ?: return ResponseEntity(mapOf("error" to "Announcement not found"), HttpStatus.NOT_FOUND)
+            ?: return ResponseEntity(mapOf("error" to "Anuncio no encontrado"), HttpStatus.NOT_FOUND)
         val isAdmin = appUser.roles.any { it.role == AppUserRole.ADMINISTRATOR.roleName }
         if (!isAdmin && announcement.createdBy.id != appUser.id) {
-            return ResponseEntity(mapOf("error" to "Forbidden: you do not own this announcement"), HttpStatus.FORBIDDEN)
+            return ResponseEntity(mapOf("error" to "Solo quien creó el anuncio o un administrador puede eliminarlo"), HttpStatus.FORBIDDEN)
         }
         val deleted = announcementService.deleteAnnouncement(id)
         return if (deleted) {
             ResponseEntity(HttpStatus.NO_CONTENT)
         } else {
-            ResponseEntity(mapOf("error" to "Announcement not found"), HttpStatus.NOT_FOUND)
+            ResponseEntity(mapOf("error" to "Anuncio no encontrado"), HttpStatus.NOT_FOUND)
         }
     }
 

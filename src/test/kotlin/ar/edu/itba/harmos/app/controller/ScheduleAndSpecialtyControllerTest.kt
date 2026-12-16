@@ -195,6 +195,7 @@ class ScheduleAndSpecialtyControllerTest {
                 .andExpect(status().isCreated).andExpect(jsonPath("$.name").value("Kinesiología"))
             mockMvc.perform(post("/specialties").contentType(MediaType.APPLICATION_JSON).content("""{"name":"Kinesiología"}"""))
                 .andExpect(status().isBadRequest)
+                .andExpect(jsonPath("$.error").value("Ya existe una especialidad con ese nombre."))
         }
 
         @Test
@@ -222,13 +223,13 @@ class ScheduleAndSpecialtyControllerTest {
             `when`(specialtyService.updateSpecialty(org.mockito.Mockito.anyLong(), mAny<EditSpecialtyRequest>()))
                 .thenReturn(kine)
                 .thenReturn(null)
-                .thenThrow(IllegalArgumentException("Specialty with name 'Nuevo' already exists"))
+                .thenThrow(IllegalArgumentException("Ya existe una especialidad con ese nombre."))
                 .thenThrow(IllegalStateException("db"))
 
             mockMvc.perform(put("/specialties/1").contentType(MediaType.APPLICATION_JSON).content(json)).andExpect(status().isOk)
             mockMvc.perform(put("/specialties/1").contentType(MediaType.APPLICATION_JSON).content(json)).andExpect(status().isNotFound)
             mockMvc.perform(put("/specialties/1").contentType(MediaType.APPLICATION_JSON).content(json))
-                .andExpect(status().isConflict).andExpect(jsonPath("$.error").value("Specialty with name 'Nuevo' already exists"))
+                .andExpect(status().isConflict).andExpect(jsonPath("$.error").value("Ya existe una especialidad con ese nombre."))
             mockMvc.perform(put("/specialties/1").contentType(MediaType.APPLICATION_JSON).content(json)).andExpect(status().isInternalServerError)
         }
 
