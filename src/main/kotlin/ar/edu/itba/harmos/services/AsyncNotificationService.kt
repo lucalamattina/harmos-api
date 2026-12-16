@@ -78,7 +78,7 @@ class AsyncNotificationService(
                 link = announcementLink,
                 author = "${announcement.createdBy.firstName} ${announcement.createdBy.lastName}",
                 date = announcement.date.toString(),
-                specialties = announcement.specialties.joinToString(", ") { it.name }
+                specialties = announcement.specialties.joinToString(", ") { it.name }.ifEmpty { "Todas las especialidades" }
             )
 
             emailService.sendBatch(users.map { it.email }, template)

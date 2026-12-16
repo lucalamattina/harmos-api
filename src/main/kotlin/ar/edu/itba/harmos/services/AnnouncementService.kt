@@ -5,6 +5,7 @@ import ar.edu.itba.harmos.dtos.requests.EditAnnouncementRequest
 import ar.edu.itba.harmos.models.Announcement
 import ar.edu.itba.harmos.models.AppUser
 import ar.edu.itba.harmos.models.AppUserRole
+import ar.edu.itba.harmos.models.Specialty
 import ar.edu.itba.harmos.persistence.AnnouncementRepository
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
@@ -31,30 +32,40 @@ class AnnouncementService(
     private val logger = LoggerFactory.getLogger(AnnouncementService::class.java)
 
     fun createAnnouncement(createAnnouncementRequest: CreateAnnouncementRequest, createdBy: AppUser): Announcement? {
-        var specialties = createAnnouncementRequest.specialties.mapNotNull { specialtyName ->
-            specialtyService.getSpecialtyByName(specialtyName)
-        }.toMutableSet()
-
-        if (specialties.isEmpty()) {
-            specialties = specialtyService.getAllSpecialties().toMutableSet()
-        }
+        val allSpecialties = specialtyService.getAllSpecialties()
+        val specialties = emptyIfEverySpecialty(
+            createAnnouncementRequest.specialties.mapNotNull { specialtyService.getSpecialtyByName(it) },
+            allSpecialties
+        )
 
         val announcement = Announcement(
             createAnnouncementRequest.title,
             createAnnouncementRequest.content,
             LocalDateTime.now(),
-            specialties,
+            specialties.toMutableSet(),
             createdBy
         )
         val savedAnnouncement = announcementRepository.save(announcement)
 
         asyncNotificationService.processAnnouncementNotificationsAsync(
             savedAnnouncement, 
-            specialties.toList(), 
+            specialties.ifEmpty { allSpecialties },
             createdBy
         )
 
         return savedAnnouncement
+    }
+
+    // An announcement for everyone is stored without specialties, so it also reaches the ones created later.
+    private fun emptyIfEverySpecialty(chosen: List<Specialty>, all: List<Specialty>): List<Specialty> =
+        if (chosen.containsAll(all)) emptyList() else chosen
+
+    @Transactional
+    fun clearSpecialtiesOfGeneralAnnouncements(): List<Long> {
+        val announcements = announcementRepository.findListingEverySpecialty()
+        announcements.forEach { it.specialties.clear() }
+        announcementRepository.saveAll(announcements)
+        return announcements.map { it.id }
     }
 
     fun searchAnnouncementsByPage(page: Int, offset: Int, specialties: List<String>?): Page<Announcement> {
@@ -106,12 +117,12 @@ class AnnouncementService(
         editRequest.title?.let { existingAnnouncement.title = it }
         editRequest.content?.let { existingAnnouncement.content = it }
         editRequest.specialties?.let { names ->
-            val specialties =
-                if (names.isEmpty()) specialtyService.getAllSpecialties()
-                else names.mapNotNull { specialtyService.getSpecialtyByName(it) }
-            if (specialties.isNotEmpty()) {
+            val specialties = names.mapNotNull { specialtyService.getSpecialtyByName(it) }
+            if (names.isEmpty() || specialties.isNotEmpty()) {
                 existingAnnouncement.specialties.clear()
-                existingAnnouncement.specialties.addAll(specialties)
+                existingAnnouncement.specialties.addAll(
+                    emptyIfEverySpecialty(specialties, specialtyService.getAllSpecialties())
+                )
             }
         }
         return announcementRepository.save(existingAnnouncement)

@@ -20,6 +20,7 @@ import org.mockito.Mockito.anyString
 import org.mockito.Mockito.doThrow
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
+import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import org.springframework.data.domain.PageImpl
@@ -50,6 +51,7 @@ class AnnouncementServiceTest {
 
     @Test
     fun `createAnnouncement keeps only existing specialties and notifies`() {
+        `when`(specialtyService.getAllSpecialties()).thenReturn(listOf(kine, fono))
         `when`(specialtyService.getSpecialtyByName("Kinesiología")).thenReturn(kine)
         `when`(specialtyService.getSpecialtyByName("Inexistente")).thenReturn(null)
 
@@ -68,12 +70,19 @@ class AnnouncementServiceTest {
     }
 
     @Test
-    fun `createAnnouncement without valid specialties targets all of them`() {
+    fun `createAnnouncement for everyone is stored without specialties and notifies all of them`() {
         `when`(specialtyService.getAllSpecialties()).thenReturn(listOf(kine, fono))
+        `when`(specialtyService.getSpecialtyByName("Kinesiología")).thenReturn(kine)
+        `when`(specialtyService.getSpecialtyByName("Fonoaudiología")).thenReturn(fono)
 
-        val saved = service.createAnnouncement(CreateAnnouncementRequest("Hola", "Texto"), author)!!
+        listOf(emptyList(), listOf("Kinesiología", "Fonoaudiología")).forEach { names ->
+            val saved = service.createAnnouncement(CreateAnnouncementRequest("Hola", "Texto", names), author)!!
+            assertThat(saved.specialties).isEmpty()
+        }
 
-        assertThat(saved.specialties).containsExactlyInAnyOrder(kine, fono)
+        val notified = listCaptor<Specialty>()
+        verify(asyncNotificationService, times(2)).processAnnouncementNotificationsAsync(mAny(), notified.captureK(), mAny())
+        notified.allValues.forEach { assertThat(it).containsExactlyInAnyOrder(kine, fono) }
     }
 
     @Test
@@ -181,6 +190,7 @@ class AnnouncementServiceTest {
     fun `updateAnnouncement replaces specialties when some exist`() {
         val existing = Fixtures.announcement(specialties = mutableSetOf(kine))
         `when`(repo.findById(5L)).thenReturn(Optional.of(existing))
+        `when`(specialtyService.getAllSpecialties()).thenReturn(listOf(kine, fono))
         `when`(specialtyService.getSpecialtyByName("Fonoaudiología")).thenReturn(fono)
 
         val updated = service.updateAnnouncement(5L, EditAnnouncementRequest(null, "c2", listOf("Fonoaudiología")))
@@ -190,14 +200,17 @@ class AnnouncementServiceTest {
     }
 
     @Test
-    fun `updateAnnouncement targets every specialty when the list is empty`() {
+    fun `updateAnnouncement for everyone is stored without specialties`() {
         val existing = Fixtures.announcement(specialties = mutableSetOf(kine))
         `when`(repo.findById(5L)).thenReturn(Optional.of(existing))
         `when`(specialtyService.getAllSpecialties()).thenReturn(listOf(kine, fono))
+        `when`(specialtyService.getSpecialtyByName("Kinesiología")).thenReturn(kine)
+        `when`(specialtyService.getSpecialtyByName("Fonoaudiología")).thenReturn(fono)
 
-        val updated = service.updateAnnouncement(5L, EditAnnouncementRequest(null, null, emptyList()))
-
-        assertThat(updated.specialties).containsExactlyInAnyOrder(kine, fono)
+        listOf(emptyList(), listOf("Kinesiología", "Fonoaudiología")).forEach { names ->
+            existing.specialties.add(kine)
+            assertThat(service.updateAnnouncement(5L, EditAnnouncementRequest(null, null, names)).specialties).isEmpty()
+        }
     }
 
     @Test
