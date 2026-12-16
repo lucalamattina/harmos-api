@@ -21,6 +21,7 @@ class AsyncNotificationService(
 ) {
     private val logger = LoggerFactory.getLogger(AsyncNotificationService::class.java)
 
+    // Without specialties the announcement is for everyone, including users that have no specialty.
     @Async("taskExecutor")
     @Transactional
     fun processAnnouncementNotificationsAsync(announcement: Announcement, specialties: List<Specialty>, createdBy: AppUser) {
@@ -33,7 +34,9 @@ class AsyncNotificationService(
             var totalNotifications = 0
             
             while (hasMoreUsers) {
-                val users = appUserService.findUsersBySpecialties(specialties, page, batchSize)
+                val users =
+                    if (specialties.isEmpty()) appUserService.findAllUsers(page, batchSize)
+                    else appUserService.findUsersBySpecialties(specialties, page, batchSize)
                 hasMoreUsers = users.size == batchSize
                 
                 if (users.isEmpty()) break

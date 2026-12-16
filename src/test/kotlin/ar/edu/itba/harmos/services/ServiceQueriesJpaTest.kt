@@ -24,6 +24,7 @@ import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.mockingDetails
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest
 import org.springframework.boot.test.autoconfigure.orm.jpa.TestEntityManager
@@ -358,6 +359,41 @@ class ServiceQueriesJpaTest {
         val dario = specialtyCreatedLater()
         assertThat(visibleTo(dario)).containsExactlyInAnyOrder("Viejo para todos", "Sin especialidades")
         assertThat(visibleTo(ana)).containsExactlyInAnyOrder("Viejo para todos", "Viejo para kine", "Sin especialidades")
+    }
+
+    @Test
+    @Suppress("UNCHECKED_CAST")
+    fun `an announcement notifies and emails everyone who can see it, except its author`() {
+        em.persist(AppUser("sin@t.com", "x", "Sin", "Esp", "6", null, mutableSetOf(doctorRole)))
+        specialtyCreatedLater()
+        val emailService = mock(EmailService::class.java)
+        val service = AnnouncementService(
+            announcementRepository, specialtyService,
+            AsyncNotificationService(NotificationService(notificationRepository), appUserService, emailService, "http://front"),
+            mock(CloudinaryService::class.java)
+        )
+        fun notified(id: Long) = notificationRepository.findAll().filter { it.announcementId == id }.map { it.user.email }
+        fun emailed() = mockingDetails(emailService).invocations.flatMap { it.arguments[0] as List<String> }
+
+        val everyone = appUserRepository.findAll().map { it.email } - ana.email
+        val general = service.createAnnouncement(CreateAnnouncementRequest("Todos", "c"), ana)!!
+        assertThat(everyone).contains("sin@t.com", "dario@t.com", "bruno@t.com")
+        assertThat(notified(general.id)).containsExactlyInAnyOrderElementsOf(everyone)
+        assertThat(emailed()).containsExactlyInAnyOrderElementsOf(everyone)
+
+        val targeted = service.createAnnouncement(CreateAnnouncementRequest("Kine", "c", listOf(kine.name)), ana)!!
+        assertThat(notified(targeted.id)).containsExactly("carla@t.com")
+        assertThat(emailed() - everyone.toSet()).isEmpty()
+        assertThat(emailed()).hasSize(everyone.size + 1)
+
+        // Neither editing nor converting the existing announcements sends anything.
+        service.updateAnnouncement(targeted.id, EditAnnouncementRequest(null, null, emptyList()))
+        service.updateAnnouncement(general.id, EditAnnouncementRequest(null, null, listOf(kine.name)))
+        em.persist(Announcement("Viejo", "c", LocalDateTime.now(), specialtyRepository.findAll().toMutableSet(), ana))
+        em.flush()
+        assertThat(service.clearSpecialtiesOfGeneralAnnouncements()).hasSize(1)
+        assertThat(notificationRepository.findAll().toList()).hasSize(everyone.size + 1)
+        assertThat(emailed()).hasSize(everyone.size + 1)
     }
 
     @Test

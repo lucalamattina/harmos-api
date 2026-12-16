@@ -32,10 +32,9 @@ class AnnouncementService(
     private val logger = LoggerFactory.getLogger(AnnouncementService::class.java)
 
     fun createAnnouncement(createAnnouncementRequest: CreateAnnouncementRequest, createdBy: AppUser): Announcement? {
-        val allSpecialties = specialtyService.getAllSpecialties()
         val specialties = emptyIfEverySpecialty(
             createAnnouncementRequest.specialties.mapNotNull { specialtyService.getSpecialtyByName(it) },
-            allSpecialties
+            specialtyService.getAllSpecialties()
         )
 
         val announcement = Announcement(
@@ -49,7 +48,7 @@ class AnnouncementService(
 
         asyncNotificationService.processAnnouncementNotificationsAsync(
             savedAnnouncement, 
-            specialties.ifEmpty { allSpecialties },
+            specialties,
             createdBy
         )
 

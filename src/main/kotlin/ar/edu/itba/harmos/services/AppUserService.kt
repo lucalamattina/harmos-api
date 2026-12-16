@@ -111,7 +111,12 @@ class AppUserService(
 
     @Transactional(readOnly = true)
     fun findUsersBySpecialties(specialties: List<Specialty>, page: Int, size: Int): List<AppUser> {
-        return appUserRepository.findBySpecialtyIn(specialties, PageRequest.of(page, size))
+        return appUserRepository.findBySpecialtyIn(specialties, PageRequest.of(page, size, Sort.by("id")))
+    }
+
+    @Transactional(readOnly = true)
+    fun findAllUsers(page: Int, size: Int): List<AppUser> {
+        return appUserRepository.findAll(PageRequest.of(page, size, Sort.by("id"))).content
     }
 
     @Transactional(readOnly = true)

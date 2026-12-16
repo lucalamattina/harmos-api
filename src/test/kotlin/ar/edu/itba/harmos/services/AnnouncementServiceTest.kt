@@ -70,7 +70,7 @@ class AnnouncementServiceTest {
     }
 
     @Test
-    fun `createAnnouncement for everyone is stored without specialties and notifies all of them`() {
+    fun `createAnnouncement for everyone is stored and notified without specialties`() {
         `when`(specialtyService.getAllSpecialties()).thenReturn(listOf(kine, fono))
         `when`(specialtyService.getSpecialtyByName("Kinesiología")).thenReturn(kine)
         `when`(specialtyService.getSpecialtyByName("Fonoaudiología")).thenReturn(fono)
@@ -82,7 +82,7 @@ class AnnouncementServiceTest {
 
         val notified = listCaptor<Specialty>()
         verify(asyncNotificationService, times(2)).processAnnouncementNotificationsAsync(mAny(), notified.captureK(), mAny())
-        notified.allValues.forEach { assertThat(it).containsExactlyInAnyOrder(kine, fono) }
+        notified.allValues.forEach { assertThat(it).isEmpty() }
     }
 
     @Test
