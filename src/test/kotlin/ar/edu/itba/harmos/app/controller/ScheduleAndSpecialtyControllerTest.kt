@@ -94,20 +94,55 @@ class ScheduleAndSpecialtyControllerTest {
                 .andExpect(jsonPath("$.errors.hourFrom").value("La hora de inicio debe estar entre 0 y 23."))
         }
 
-        @Test
-        fun `create without duration or end time returns 500`() {
-            mockMvc.perform(post("/schedules").contentType(MediaType.APPLICATION_JSON).content(body(extra = "\"hourTo\":11")))
-                .andExpect(status().isInternalServerError)
-                .andExpect(jsonPath("$.error").value("Ocurrió un error inesperado."))
+        private fun expectRejected(content: String, message: String) {
+            mockMvc.perform(post("/schedules").contentType(MediaType.APPLICATION_JSON).content(content))
+                .andExpect(status().isBadRequest)
+                .andExpect(jsonPath("$.error").value(message))
             verify(scheduleRepository, never()).save(mAny<Schedule>())
         }
 
+        private fun from(hour: Int, minute: Int, end: String) =
+            body(extra = end).replace("\"hourFrom\":9,\"minuteFrom\":30", "\"hourFrom\":$hour,\"minuteFrom\":$minute")
+
         @Test
-        fun `create crossing midnight stores hourTo 24`() {
-            val late = """{"dayOfWeek":"FRIDAY","hourFrom":23,"minuteFrom":30,"durationMinutes":60,"doctorUserId":10,"patientId":100}"""
-            mockMvc.perform(post("/schedules").contentType(MediaType.APPLICATION_JSON).content(late))
+        fun `create without duration or end time returns 400`() {
+            expectRejected(body(extra = "\"hourTo\":11"), "La hora de fin es obligatoria.")
+            expectRejected(body(extra = "\"minuteTo\":0"), "La hora de fin es obligatoria.")
+        }
+
+        @Test
+        fun `create returns 400 when it does not end after it starts`() {
+            listOf("\"hourTo\":9,\"minuteTo\":0", "\"hourTo\":9,\"minuteTo\":30", "\"hourTo\":0,\"minuteTo\":0").forEach { end ->
+                expectRejected(body(extra = end), "La hora de fin tiene que ser posterior a la de inicio.")
+            }
+        }
+
+        @Test
+        fun `create returns 400 outside the hours of the calendar`() {
+            listOf(
+                from(7, 59, "\"hourTo\":9,\"minuteTo\":0"),
+                from(19, 30, "\"hourTo\":20,\"minuteTo\":1"),
+                from(19, 30, "\"durationMinutes\":31"),
+                from(23, 30, "\"durationMinutes\":60")
+            ).forEach { expectRejected(it, "El horario tiene que estar entre las 08:00 y las 20:00.") }
+        }
+
+        @Test
+        fun `create accepts the first and last minute of the calendar`() {
+            mockMvc.perform(post("/schedules").contentType(MediaType.APPLICATION_JSON).content(from(8, 0, "\"hourTo\":20,\"minuteTo\":0")))
                 .andExpect(status().isCreated)
-                .andExpect(jsonPath("$.hourTo").value(24))
+                .andExpect(jsonPath("$.hourFrom").value(8))
+                .andExpect(jsonPath("$.hourTo").value(20))
+        }
+
+        @Test
+        fun `create returns 400 for an exact duplicate`() {
+            `when`(
+                scheduleRepository.existsByDoctorAndPatientAndDayOfWeekAndHourFromAndMinuteFromAndHourToAndMinuteTo(
+                    doctor, patient, DayOfWeek.TUESDAY, 9, 30, 10, 15
+                )
+            ).thenReturn(true)
+            expectRejected(body(), "Ya existe un horario igual: mismo terapeuta, paciente, día y hora.")
         }
 
         @Test

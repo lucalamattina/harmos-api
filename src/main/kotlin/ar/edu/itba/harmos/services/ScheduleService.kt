@@ -1,6 +1,7 @@
 package ar.edu.itba.harmos.services
 
 import ar.edu.itba.harmos.dtos.requests.CreateScheduleRequest
+import ar.edu.itba.harmos.exceptions.InvalidScheduleException
 import ar.edu.itba.harmos.models.AppUser
 import ar.edu.itba.harmos.models.Patient
 import ar.edu.itba.harmos.models.Schedule
@@ -11,6 +12,12 @@ import javax.persistence.criteria.Predicate
 
 @Service
 class ScheduleService(private val scheduleRepository: ScheduleRepository) {
+    // Same range as the calendar in harmos-web (scheduleHours.js).
+    companion object {
+        const val OPENING_HOUR = 8
+        const val CLOSING_HOUR = 20
+    }
+
     fun createSchedule(
             createScheduleRequest: CreateScheduleRequest,
             doctor: AppUser,
@@ -20,11 +27,12 @@ class ScheduleService(private val scheduleRepository: ScheduleRepository) {
             createScheduleRequest.hourFrom * 60 + createScheduleRequest.minuteFrom + createScheduleRequest.durationMinutes
         } else {
             val hourTo = createScheduleRequest.hourTo
-                    ?: throw IllegalArgumentException("Se requiere durationMinutes o hourTo/minuteTo")
+                    ?: throw InvalidScheduleException("La hora de fin es obligatoria.")
             val minuteTo = createScheduleRequest.minuteTo
-                    ?: throw IllegalArgumentException("Se requiere durationMinutes o hourTo/minuteTo")
+                    ?: throw InvalidScheduleException("La hora de fin es obligatoria.")
             hourTo * 60 + minuteTo
         }
+        validateTimes(createScheduleRequest.hourFrom * 60 + createScheduleRequest.minuteFrom, totalMinutesTo)
         val schedule =
                 Schedule(
                         createScheduleRequest.dayOfWeek,
@@ -35,7 +43,22 @@ class ScheduleService(private val scheduleRepository: ScheduleRepository) {
                         doctor,
                         patient
                 )
+        val isDuplicate = scheduleRepository.existsByDoctorAndPatientAndDayOfWeekAndHourFromAndMinuteFromAndHourToAndMinuteTo(
+            doctor, patient, schedule.dayOfWeek, schedule.hourFrom, schedule.minuteFrom, schedule.hourTo, schedule.minuteTo
+        )
+        if (isDuplicate) {
+            throw InvalidScheduleException("Ya existe un horario igual: mismo terapeuta, paciente, día y hora.")
+        }
         return scheduleRepository.save(schedule)
+    }
+
+    private fun validateTimes(from: Int, to: Int) {
+        if (to <= from) {
+            throw InvalidScheduleException("La hora de fin tiene que ser posterior a la de inicio.")
+        }
+        if (from < OPENING_HOUR * 60 || to > CLOSING_HOUR * 60) {
+            throw InvalidScheduleException("El horario tiene que estar entre las %02d:00 y las %02d:00.".format(OPENING_HOUR, CLOSING_HOUR))
+        }
     }
 
     fun findAll(): Set<Schedule> {

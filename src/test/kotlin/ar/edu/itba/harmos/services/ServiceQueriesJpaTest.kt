@@ -1,8 +1,10 @@
 package ar.edu.itba.harmos.services
 
 import ar.edu.itba.harmos.dtos.requests.CreateAnnouncementRequest
+import ar.edu.itba.harmos.dtos.requests.CreateScheduleRequest
 import ar.edu.itba.harmos.dtos.requests.EditAnnouncementRequest
 import ar.edu.itba.harmos.dtos.requests.EditAppUserRequest
+import ar.edu.itba.harmos.exceptions.InvalidScheduleException
 import ar.edu.itba.harmos.models.Announcement
 import ar.edu.itba.harmos.models.AppUser
 import ar.edu.itba.harmos.models.Patient
@@ -35,6 +37,7 @@ import org.springframework.data.domain.PageRequest
 import org.springframework.data.domain.Sort
 import org.springframework.mail.javamail.JavaMailSender
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
+import java.time.DayOfWeek
 import java.time.LocalDateTime
 
 @DataJpaTest
@@ -230,6 +233,26 @@ class ServiceQueriesJpaTest {
     fun `findUsersBySpecialties returns users with those specialties`() {
         val emails = appUserService.findUsersBySpecialties(listOf(fono), 0, 10).map { it.email }
         assertThat(emails).containsExactly("bruno@t.com")
+    }
+
+    @Test
+    fun `only an exact duplicate of a schedule is rejected`() {
+        val service = ScheduleService(scheduleRepository)
+        fun create(doctor: AppUser = ana, patient: Patient = juan, day: DayOfWeek = DayOfWeek.MONDAY, hourFrom: Int = 9, hourTo: Int = 10) =
+            service.createSchedule(CreateScheduleRequest(day, hourFrom, 0, hourTo, 0, null, doctor.id, patient.id), doctor, patient)
+
+        val original = create()
+        assertThatThrownBy { create() }.isInstanceOf(InvalidScheduleException::class.java)
+
+        create(doctor = bruno)
+        create(patient = maria)
+        create(day = DayOfWeek.TUESDAY)
+        create(hourFrom = 8)
+        create(hourTo = 11)
+        assertThat(scheduleRepository.findAll().toList()).hasSize(6)
+
+        service.deleteScheduleById(original.id)
+        create()
     }
 
     @Test
