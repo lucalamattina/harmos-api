@@ -1,6 +1,7 @@
 package ar.edu.itba.harmos.app.controller
 
 import ar.edu.itba.harmos.dtos.requests.EditAnnouncementRequest
+import ar.edu.itba.harmos.dtos.requests.CreateAnnouncementRequest
 import ar.edu.itba.harmos.exceptions.GlobalExceptionHandler
 import ar.edu.itba.harmos.models.Announcement
 import ar.edu.itba.harmos.security.resolvers.CurrentUserArgumentResolver
@@ -95,6 +96,41 @@ class AnnouncementControllerTest {
                 .andExpect(status().isCreated)
                 .andExpect(jsonPath("$.id").value(7))
                 .andExpect(jsonPath("$.createdByUserId").value(admin.id))
+                .andExpect(jsonPath("$.createdByName").value(admin.name))
+        }
+
+        @Test
+        fun `creates the announcement for every specialty when specialties is missing`() {
+            Fixtures.authenticateAs(admin)
+            `when`(announcementService.createAnnouncement(CreateAnnouncementRequest("Reunión", "Mañana 10hs"), admin))
+                .thenReturn(Fixtures.announcement(7, admin))
+
+            mockMvc.perform(post("/announcements").contentType(MediaType.APPLICATION_JSON).content("""{"title":"Reunión","content":"Mañana 10hs"}"""))
+                .andExpect(status().isCreated)
+        }
+
+        @Test
+        fun `returns 400 naming a required field that is not sent`() {
+            Fixtures.authenticateAs(admin)
+            mockMvc.perform(post("/announcements").contentType(MediaType.APPLICATION_JSON).content("""{"content":"x"}"""))
+                .andExpect(status().isBadRequest)
+                .andExpect(jsonPath("$.errors.title").value("Este campo es obligatorio."))
+        }
+
+        @Test
+        fun `returns 400 naming a field with the wrong type`() {
+            Fixtures.authenticateAs(admin)
+            mockMvc.perform(post("/announcements").contentType(MediaType.APPLICATION_JSON).content("""{"title":"a","content":"b","specialties":"Kine"}"""))
+                .andExpect(status().isBadRequest)
+                .andExpect(jsonPath("$.errors.specialties").value("Valor inválido."))
+        }
+
+        @Test
+        fun `returns 400 when the body is not valid JSON`() {
+            Fixtures.authenticateAs(admin)
+            mockMvc.perform(post("/announcements").contentType(MediaType.APPLICATION_JSON).content("{"))
+                .andExpect(status().isBadRequest)
+                .andExpect(jsonPath("$.error").value("Los datos enviados no son válidos."))
         }
 
         @Test
