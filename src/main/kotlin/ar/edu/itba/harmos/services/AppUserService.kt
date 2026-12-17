@@ -219,6 +219,18 @@ class AppUserService(
         return true
     }
 
+    /** Returns false, without changing anything, when the current password is wrong. */
+    @Transactional
+    fun changePassword(userId: Long, currentPassword: String, newPassword: String): Boolean {
+        val user = appUserRepository.findById(userId).orElse(null) ?: return false
+        if (!passwordEncoder.matches(currentPassword, user.password)) return false
+
+        user.password = passwordEncoder.encode(newPassword)
+        appUserRepository.save(user)
+        passwordResetTokenRepository.deleteByUserId(userId)
+        return true
+    }
+
     fun validatePasswordResetToken(token: String): Boolean {
         val resetToken = passwordResetTokenRepository.findByToken(token) ?: return false
         return !resetToken.isExpired()

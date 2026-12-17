@@ -34,6 +34,7 @@ class ValidationMessagesTest {
         CreateSpecialtyRequest("") to listOf("El nombre es obligatorio."),
         EditSpecialtyRequest(long) to listOf("El nombre no puede exceder 255 caracteres."),
         CreateAnnouncementRequest("", "", emptyList()) to listOf("El título es obligatorio.", "El contenido es obligatorio."),
+        ChangePasswordRequest("", "1234567") to listOf("La contraseña actual es obligatoria.", "La contraseña debe tener entre 8 y 100 caracteres."),
         ResetPasswordRequest("token", "1234567") to listOf("La contraseña debe tener entre 8 y 100 caracteres.")
     ).map { (request, messages) ->
         dynamicTest(request::class.simpleName) {
