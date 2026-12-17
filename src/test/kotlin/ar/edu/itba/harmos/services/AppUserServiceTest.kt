@@ -193,6 +193,33 @@ class AppUserServiceTest {
     }
 
     @Test
+    fun `changePassword saves the new password and drops pending reset links`() {
+        val user = createUser()
+        `when`(appUserRepository.findById(1L)).thenReturn(Optional.of(user))
+        `when`(passwordEncoder.matches("actual", "encoded")).thenReturn(true)
+        `when`(passwordEncoder.encode("Nueva1234")).thenReturn("encoded-new")
+
+        assertThat(service.changePassword(1L, "actual", "Nueva1234")).isTrue
+
+        assertThat(user.password).isEqualTo("encoded-new")
+        verify(appUserRepository).save(user)
+        verify(passwordResetTokenRepository).deleteByUserId(1L)
+    }
+
+    @Test
+    fun `changePassword changes nothing when the current password is wrong`() {
+        val user = createUser()
+        `when`(appUserRepository.findById(1L)).thenReturn(Optional.of(user))
+        `when`(passwordEncoder.matches("otra", "encoded")).thenReturn(false)
+
+        assertThat(service.changePassword(1L, "otra", "Nueva1234")).isFalse
+
+        assertThat(user.password).isEqualTo("encoded")
+        verify(appUserRepository, never()).save(user)
+        verifyNoInteractions(passwordResetTokenRepository)
+    }
+
+    @Test
     fun `validatePasswordResetToken returns false when token is not found`() {
         // Given
         `when`(passwordResetTokenRepository.findByToken("missing")).thenReturn(null)

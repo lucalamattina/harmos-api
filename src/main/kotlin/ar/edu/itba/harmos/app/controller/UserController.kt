@@ -1,6 +1,7 @@
 package ar.edu.itba.harmos.app.controller
 
 import ar.edu.itba.harmos.dtos.responses.AppUserResponse
+import ar.edu.itba.harmos.dtos.requests.ChangePasswordRequest
 import ar.edu.itba.harmos.dtos.requests.CreateAppUserRequest
 import ar.edu.itba.harmos.dtos.requests.EditAppUserRequest
 import ar.edu.itba.harmos.dtos.requests.ForgotPasswordRequest
@@ -42,6 +43,22 @@ class UserController(
     @ResponseBody
     fun getCurrentUser(@CurrentUser appUser: AppUser): ResponseEntity<AppUserResponse> {
         return ResponseEntity.ok(AppUserResponse.singleFromModel(appUser))
+    }
+
+    @PostMapping("/me/password")
+    fun changePassword(
+        @CurrentUser appUser: AppUser?,
+        @Valid @RequestBody request: ChangePasswordRequest
+    ): ResponseEntity<Any> {
+        if (appUser == null) {
+            return ResponseEntity(HttpStatus.UNAUTHORIZED)
+        }
+        return if (appUserService.changePassword(appUser.id, request.currentPassword, request.newPassword)) {
+            ResponseEntity(HttpStatus.NO_CONTENT)
+        } else {
+            // Not a 401: the session is still valid and the web logs out on 401.
+            ResponseEntity(mapOf("errors" to mapOf("currentPassword" to "La contraseña actual no es correcta.")), HttpStatus.BAD_REQUEST)
+        }
     }
 
     @PostMapping()
