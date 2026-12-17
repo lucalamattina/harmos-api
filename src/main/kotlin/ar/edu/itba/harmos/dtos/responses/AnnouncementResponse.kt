@@ -12,6 +12,7 @@ data class AnnouncementResponse(
     val content: String,
     val date: LocalDateTime,
     val createdByUserId: Long,
+    val createdByName: String,
     val specialties: List<Specialty>,
     val images: List<String>,
     val files: List<FileInfo>)
@@ -30,6 +31,7 @@ data class AnnouncementResponse(
                 announcement.content,
                 announcement.date,
                 announcement.createdBy.id,
+                announcement.createdBy.name,
                 announcement.specialties.toList(),
                 announcement.images.map { cloudinaryService.signedDeliveryUrl(it) },
                 announcement.files.map {
